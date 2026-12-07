@@ -11,10 +11,12 @@ export function ReportDetailCard({
   report,
   userCoordinate,
   compact = false,
+  onOpenMap,
 }: {
   report: InfrastructureReport;
   userCoordinate?: Coordinate | null;
   compact?: boolean;
+  onOpenMap?: () => void;
 }) {
   const hazard = HAZARD_STYLE[report.hazard];
   return (
@@ -68,7 +70,9 @@ export function ReportDetailCard({
         </View>
         <Text style={ui.hint}>
           {formatReportDate(report.reportedAt)}
-          {report.source === 'warga' ? ' · Di perangkat ini' : ' · Simulasi'}
+          {report.source === 'warga'
+            ? ' · Tersimpan lokal · belum tersinkron'
+            : ' · Simulasi'}
         </Text>
         {!compact && (
           <>
@@ -77,16 +81,29 @@ export function ReportDetailCard({
               {report.coordinate.longitude.toFixed(5)}
             </Text>
             {report.source === 'warga' && (
-              <Button
-                title="Edit laporan"
-                variant="secondary"
-                onPress={() =>
-                  router.push({
-                    pathname: '/report',
-                    params: { id: report.id },
-                  })
-                }
-              />
+              <View style={styles.actions}>
+                {onOpenMap && (
+                  <View style={styles.actionItem}>
+                    <Button
+                      title="Lihat di peta"
+                      variant="secondary"
+                      onPress={onOpenMap}
+                    />
+                  </View>
+                )}
+                <View style={styles.actionItem}>
+                  <Button
+                    title="Edit laporan"
+                    variant="secondary"
+                    onPress={() =>
+                      router.push({
+                        pathname: '/report',
+                        params: { id: report.id },
+                      })
+                    }
+                  />
+                </View>
+              </View>
             )}
           </>
         )}
@@ -137,4 +154,6 @@ const styles = StyleSheet.create({
     borderTopColor: colors.line,
   },
   metaText: { color: colors.green, fontSize: 12, fontWeight: '700' },
+  actions: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
+  actionItem: { flex: 1, minWidth: 140 },
 });

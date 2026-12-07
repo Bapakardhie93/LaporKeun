@@ -178,7 +178,12 @@ export default function MyReportsScreen() {
         }
         renderItem={({ item }) => (
           <View style={{ gap: 8 }}>
-            <ReportDetailCard report={item} />
+            <ReportDetailCard
+              report={item}
+              onOpenMap={() =>
+                router.navigate({ pathname: '/', params: { report: item.id } })
+              }
+            />
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`Hapus laporan ${item.title}`}

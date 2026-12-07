@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import {
   FlatList,
@@ -24,6 +24,7 @@ import { haversineDistanceMeters } from '@/utils/distance';
 import type { ReportCategory } from '@/types/report';
 
 export default function MapScreen() {
+  const params = useLocalSearchParams<{ report?: string }>();
   const [category, setCategory] = useState<ReportCategory | 'Semua'>('Semua');
   const [query, setQuery] = useState('');
   const [demo, setDemo] = useState(true);
@@ -51,7 +52,18 @@ export default function MapScreen() {
         haversineDistanceMeters(origin, b.coordinate),
     );
   }
-  const selected = visible.find((r) => r.id === selectedId) ?? visible[0];
+  const paramSelectedId =
+    typeof params.report === 'string' &&
+    reports.some((report) => report.id === params.report)
+      ? params.report
+      : null;
+  const activeMode = paramSelectedId
+    ? Platform.OS === 'web'
+      ? 'list'
+      : 'map'
+    : mode;
+  const selected =
+    visible.find((r) => r.id === (paramSelectedId ?? selectedId)) ?? visible[0];
   const reset = () => {
     setQuery('');
     setCategory('Semua');
@@ -66,7 +78,7 @@ export default function MapScreen() {
   return (
     <SafeAreaView style={ui.screen} edges={['top', 'left', 'right']}>
       <FlatList
-        data={mode === 'list' ? visible : []}
+        data={activeMode === 'list' ? visible : []}
         keyExtractor={(r) => r.id}
         contentContainerStyle={ui.container}
         keyboardShouldPersistTaps="handled"
@@ -88,7 +100,7 @@ export default function MapScreen() {
                 <Text style={styles.localText}>● Lokal</Text>
               </View>
             </View>
-            {mode === 'list' && (
+            {activeMode === 'list' && (
               <View style={styles.hero}>
                 <Text style={styles.heroEyebrow}>
                   LANGKAH KECIL, DAMPAK BAIK
@@ -182,12 +194,12 @@ export default function MapScreen() {
                 <View style={ui.row}>
                   <Chip
                     label="Peta"
-                    selected={mode === 'map'}
+                    selected={activeMode === 'map'}
                     onPress={() => setMode('map')}
                   />
                   <Chip
                     label="Daftar"
-                    selected={mode === 'list'}
+                    selected={activeMode === 'list'}
                     onPress={() => setMode('list')}
                   />
                 </View>
@@ -209,7 +221,7 @@ export default function MapScreen() {
             />
             {location.error && <Notice error>{location.error}</Notice>}
             {!hydrated && !error && <Notice>Memuat laporan tersimpan…</Notice>}
-            {mode === 'map' && (
+            {activeMode === 'map' && (
               <>
                 <View style={styles.map}>
                   <ReportMapSurface
