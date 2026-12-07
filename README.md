@@ -1,57 +1,71 @@
-# LaporKeun — MVP lokal
+# LaporKeun
 
-Aplikasi mobile React Native + Expo untuk memantau dan membuat laporan kondisi infrastruktur/bencana di sekitar Bandung. Versi ini sudah memiliki peta native, fallback web yang aman, alur buat laporan, foto, lokasi, serta penyimpanan lokal di perangkat.
+Aplikasi mobile untuk mencatat kondisi infrastruktur dan bencana di sekitar warga. Dibangun dengan Expo SDK 58, React Native, TypeScript, dan Expo Router.
 
-## Audit awal
+**Status: MVP lokal.** Laporan dan foto disimpan di perangkat, belum dikirim ke server atau petugas. Lima laporan contoh di Bandung diberi label simulasi dan dapat disembunyikan.
 
-Repository saat mulai dikerjakan kosong: tidak ada `package.json`, lockfile, source, maupun konfigurasi framework. Proyek dibuat menggunakan template Expo Router + TypeScript. Stack saat ini: Expo SDK 57, React Native 0.86.3, React 19.2.3, TypeScript 6, Expo Router, `react-native-maps`, `expo-location`, `expo-image-picker`, dan Async Storage. Paket Expo disinkronkan menggunakan `npx expo install --fix`.
-
-Lint awal menambahkan ESLint dan `eslint-config-expo` karena template tidak menyertakan konfigurasi lint. Audit npm menemukan isu high pada `decode-uri-component` transitif di Expo Router; `package.json` memakai override patch `^0.5.1` yang tervalidasi lewat lockfile dan dependency tree. Audit terakhir masih melaporkan 11 isu moderate tanpa temuan high/critical (4 moderate pada dependency produksi/tooling Expo dan 7 pada tooling pengembangan). Perbaikan otomatis npm meminta upgrade/downgrade lintas SDK; itu tidak diterapkan agar pasangan dependency SDK tetap selaras.
-
-## Menjalankan aplikasi
+## Menjalankan
 
 ```sh
-npm install
+npm ci
 npx expo start
 ```
 
-Buka proyek melalui Expo Go di Android/iOS dan berikan izin lokasi saat diminta. Pilih “Aktifkan” pada kartu laporan untuk meminta izin dan memulai pembaruan posisi foreground. Navigasi utama berisi Peta, Laporkan, dan Laporan saya. Untuk memeriksa tipe: `npx tsc --noEmit`; untuk lint: `npm run lint`; untuk audit konfigurasi: `npx expo-doctor`.
+Gunakan runtime Android/iOS yang kompatibel dengan SDK 58. Karena ada dependency native, gunakan development build yang sesuai jika runtime Expo Go tidak mendukung versi terpasang. Browser dapat dijalankan dengan `npm run web`; web menampilkan daftar, sedangkan peta interaktif tersedia pada Android/iOS.
 
-Peta native aktif pada Android/iOS. Browser menampilkan fallback daftar laporan karena `react-native-maps` adalah komponen native. Import peta dipisahkan menggunakan `ReportMapSurface.native.tsx` dan `ReportMapSurface.web.tsx`, sehingga modul native tidak lagi masuk ke bundle web. Expo Go menyediakan konfigurasi peta untuk pengembangan; build Android mandiri/produksi memerlukan Google Maps API key yang dibatasi sesuai package dan sertifikat. Jangan simpan key di repository; pasok melalui konfigurasi build/environment saat milestone deployment.
+## Fitur
 
-## Arsitektur
+- **Jelajahi:** pencarian judul/deskripsi/kategori, filter kategori dan bahaya tinggi, toggle data simulasi, urutan terdekat setelah lokasi tersedia, serta pilihan peta/daftar di mobile.
+- **Laporkan:** kategori, judul, deskripsi, tingkat bahaya, kamera/galeri, koordinat GPS atau input manual. Form memiliki validasi inline, indikator penyimpanan, dan pesan kegagalan yang bisa ditindaklanjuti.
+- **Draft:** satu draft lokal per perangkat, disimpan secara eksplisit melalui tombol **Simpan sebagai draft**. Draft dapat dilanjutkan setelah aplikasi dibuka ulang atau dihapus dengan konfirmasi. Belum ada autosave.
+- **Laporan saya:** pencarian, filter bahaya tinggi, edit laporan, dan hapus dengan konfirmasi.
+- **Foto:** maksimal 5 MB. Native menyalin foto ke direktori dokumen privat aplikasi; web menyimpan data URL bersama laporan sehingga tidak bergantung pada blob URL sementara. Kuota browser tetap berlaku dan kegagalan ditampilkan.
+- **UI:** tema hijau, komponen tombol/kartu yang konsisten, navigasi bawah dengan safe-area, daftar tervirtualisasi, serta layout yang dapat digulir pada layar kecil.
 
-- `src/app/`: route Expo Router dan shell aplikasi.
-- `src/components/`: navigasi bawah, marker peta, kartu detail, dan surface peta per platform.
-- `src/hooks/useLocationTracking.ts`: state izin, service GPS, posisi, error, loading, subscription foreground, dan cleanup.
-- `src/hooks/useReports.ts`: laporan lokal warga dengan persistensi Async Storage.
-- `src/types/`: tipe koordinat, kategori, bahaya, status, dan laporan.
-- `src/constants/`: pusat peta Bandung dan gaya kategori/bahaya.
-- `src/data/mock-reports.ts`: lima laporan demonstrasi; seluruhnya berlabel data simulasi.
-- `src/utils/distance.ts`: validasi koordinat, Haversine, dan format meter/kilometer.
+## Penyimpanan dan integritas data
 
-## Pelacakan lokasi
+`src/stores/reportRepository.ts` menyediakan satu sumber data bersama dan antrean penulisan untuk seluruh layar. Laporan baru tampil sebagai tersimpan hanya setelah penulisan berhasil. Gagal menyimpan mempertahankan isian form; gagal membaca tidak dianggap sebagai daftar kosong.
 
-`useLocationTracking` memeriksa izin foreground dan layanan lokasi ketika layar dibuka, tetapi meminta izin hanya setelah pengguna menekan tombol. Setelah izin dan layanan tersedia, hook mencoba posisi terakhir untuk respons cepat, membaca posisi terkini, lalu berlangganan `watchPositionAsync`. Jika izin ditolak, GPS nonaktif, atau pembacaan gagal, kartu menampilkan instruksi yang sesuai. Jika izin tidak dapat diminta lagi, tombol membuka pengaturan aplikasi. Subscription dihapus saat tracking dihentikan atau layar dilepas; callback async yang selesai setelah unmount juga langsung dibersihkan.
+Key `@laporkeun/reports/v2` memuat laporan dan draft. Saat key ini belum ada, laporan versi pertama dimuat dari `@laporkeun/reports/v1`. Data lama tidak dihapus atau diubah. JSON rusak, koordinat invalid, kategori/status tidak dikenal, atau ID duplikat memblokir mutasi agar data asli tidak tertimpa. Pemulihan data rusak masih memerlukan pemeriksaan teknis; tombol retry digunakan untuk kegagalan baca sementara.
 
-Interval perpindahan disesuaikan dengan platform dan presisi izin: posisi presisi memakai 20 m (iOS) atau 30 m (Android); posisi perkiraan memakai 60 m (iOS) atau 100 m (Android). Jarak lebih besar untuk perkiraan mencegah pembaruan peta berulang dari noise posisi yang memang tidak akurat. Android juga diberi batas waktu minimum 10 detik antar-update. Ini pelacakan foreground untuk layar peta, bukan background tracking.
+Foto yang baru disalin dibersihkan jika metadata gagal disimpan. Foto lama hanya dihapus setelah perubahan tersimpan dan tidak lagi direferensikan laporan/draft. Pembersihan file bersifat best-effort; kegagalan penghapusan file tidak membatalkan laporan yang sudah tersimpan.
 
-## Jarak dan data
+Laporan baru menyimpan timestamp ISO. Teks waktu lama seperti “Baru saja” ditampilkan sebagai “Waktu tidak tercatat” karena waktu aslinya tidak dapat direkonstruksi.
 
-Haversine menerima lintang/bujur dalam rentang valid, mengembalikan jarak dalam meter, lalu ditampilkan dalam meter untuk jarak di bawah 1 km dan kilometer dengan satu angka desimal untuk jarak yang lebih jauh. Nilai tersebut adalah jarak garis lurus di permukaan bumi, bukan rute jalan. Jika koordinat tidak valid, utilitas melempar `RangeError` alih-alih menampilkan jarak menyesatkan.
+## Lokasi
 
-Marker memiliki simbol kategori dan tingkat bahaya: rendah, sedang, atau tinggi; tiap tingkat dibedakan dengan bentuk/teks serta warna. Menekan marker memilih laporan dan memperbarui kartu detail dengan kategori, deskripsi, status, tingkat bahaya, jarak, dan label data simulasi.
+Izin diminta ketika pengguna memilih lokasi. GPS berhenti saat layar kehilangan fokus atau aplikasi masuk background, dan status izin diperiksa saat kembali aktif. Pembacaan posisi dan pembuatan subscription memiliki batas tunggu 20 detik; callback yang datang setelah pembatalan tidak menghidupkan kembali tracking.
 
-## Status dan batasan MVP
+Interval perpindahan adaptif: 20 m / 30 m untuk posisi presisi pada iOS / Android, dan 60 m / 100 m untuk posisi perkiraan. Android memiliki interval minimum 10 detik. Jarak memakai Haversine dan merupakan jarak garis lurus, bukan rute perjalanan. Form menyimpan posisi saat tombol digunakan; pengguna dapat memperbaikinya melalui koordinat manual.
 
-- Laporan warga tersimpan lokal pada perangkat, belum terkirim ke server.
-- Status laporan awal selalu `Baru`; dashboard petugas dan verifikasi belum terhubung.
-- Foto menyimpan URI lokal; upload cloud belum tersedia.
-- Tracking lokasi tetap foreground untuk layar peta, bukan background tracking.
+## Struktur
+
+- `src/app/` — route Jelajahi, Laporkan, dan Laporan saya.
+- `src/components/` — komponen UI, navigasi, kartu, dan peta per platform.
+- `src/constants/theme.ts` — warna dan gaya bersama.
+- `src/hooks/` — pembacaan store bersama dan lifecycle lokasi.
+- `src/stores/reportRepository.ts` — validasi, migrasi, transaksi lokal, draft, dan notifikasi perubahan.
+- `src/services/reportPhotos.*` — pengelolaan foto native/web.
+- `src/utils/` — pencarian, tanggal, validasi, jarak, dan interval lokasi.
+- `tests/reports.test.cjs` — pengujian regresi domain dan kegagalan penyimpanan.
+- `docs/LOCAL_AUDIT_2026-12-07.md` — hasil audit dan batasan verifikasi.
+
+## Pemeriksaan
+
+```sh
+npm run check          # lint, typecheck, dan pengujian regresi
+npx expo-doctor
+npx expo export --platform all
+npm audit
+```
+
+CI GitHub menjalankan lint, typecheck, test, dan export web. Audit dependency masih memiliki temuan moderate pada rantai `minimatch` → `@expo/fingerprint` → `expo`; jangan menggunakan `npm audit fix --force` yang menawarkan downgrade Expo lintas SDK.
 
 ## Tahap berikutnya
 
-- Backend/API untuk laporan nyata beserta autentikasi dan otorisasi.
-- Alur verifikasi, pembaruan penanganan, dan dokumentasi sebelum/sesudah.
-- Sinkronisasi real-time/notifikasi bila diperlukan.
-- Konfigurasi key peta dan build distribusi untuk Android/iOS.
+1. Uji lapangan Android/iOS: GPS perkiraan, izin permanen ditolak, kamera fisik, restart, dan penyimpanan penuh.
+2. Pilih backend dan alur operasional petugas, lalu tambah autentikasi/otorisasi, upload foto, antrean sinkronisasi idempotent, serta status penanganan.
+3. Simpan token di SecureStore ketika autentikasi benar-benar tersedia. Tidak ada token atau login semu pada MVP ini.
+4. Konfigurasi identitas aplikasi, key Google Maps yang dibatasi, dan profil EAS sebelum distribusi mandiri.
+
+Dokumen Milestone 1 merupakan catatan tahap awal. Lihat audit terbaru untuk perubahan UI dan fitur setelah milestone tersebut.

@@ -14,6 +14,7 @@ export function ReportMarker({ report, selected, onPress }: Props) {
   const tone = HAZARD_STYLE[report.hazard].color;
   return (
     <Marker
+      key={`${report.id}-${selected ? 'selected' : 'normal'}`}
       coordinate={report.coordinate}
       onPress={onPress}
       title={report.category}
@@ -21,8 +22,16 @@ export function ReportMarker({ report, selected, onPress }: Props) {
       accessibilityLabel={`${report.category}, bahaya ${report.hazard}`}
       tracksViewChanges={false}
     >
-      <View style={[styles.pin, { backgroundColor: tone }, selected && styles.selectedPin]}>
-        <Text style={styles.symbol}>{CATEGORY_STYLE[report.category].symbol}</Text>
+      <View
+        style={[
+          styles.pin,
+          { backgroundColor: tone },
+          selected && styles.selectedPin,
+        ]}
+      >
+        <Text style={styles.symbol}>
+          {CATEGORY_STYLE[report.category].symbol}
+        </Text>
         <View style={[styles.severityDot, { backgroundColor: tone }]} />
       </View>
     </Marker>

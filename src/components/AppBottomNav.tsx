@@ -1,42 +1,94 @@
-import { Link, usePathname } from 'expo-router';
+import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-
-type Props = { active: 'map' | 'report' | 'mine' };
-type RouteHref = '/' | '/report' | '/my-reports';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { colors } from '@/constants/theme';
 
 const ITEMS = [
-  { key: 'map' as const, href: '/' as RouteHref, icon: '⌖', label: 'Peta' },
-  { key: 'report' as const, href: '/report' as RouteHref, icon: '+', label: 'Laporkan' },
-  { key: 'mine' as const, href: '/my-reports' as RouteHref, icon: '≡', label: 'Laporan saya' },
+  { key: 'map', href: '/' as const, icon: '⌖', label: 'Jelajahi' },
+  { key: 'report', href: '/report' as const, icon: '+', label: 'Laporkan' },
+  {
+    key: 'mine',
+    href: '/my-reports' as const,
+    icon: '≡',
+    label: 'Laporan saya',
+  },
 ];
-
-export function AppBottomNav({ active }: Props) {
-  const pathname = usePathname();
-
+export function AppBottomNav({
+  active,
+}: {
+  active: 'map' | 'report' | 'mine';
+}) {
+  const insets = useSafeAreaInsets();
   return (
-    <View style={styles.nav}>
-      {ITEMS.map((item) => {
-        const selected = active === item.key || (item.key === 'map' && pathname === '/');
-        return (
-          <Link key={item.key} href={item.href} asChild>
-            <Pressable accessibilityRole="button" accessibilityState={{ selected }} style={styles.navItem}>
-              <View style={[styles.navIcon, selected && styles.navIconActive]}><Text style={[styles.navIconText, selected && styles.navIconTextActive]}>{item.icon}</Text></View>
-              <Text style={[styles.navLabel, selected && styles.navLabelActive]}>{item.label}</Text>
-            </Pressable>
-          </Link>
-        );
-      })}
+    <View style={[styles.shell, { paddingBottom: Math.max(insets.bottom, 8) }]}>
+      <View style={styles.nav}>
+        {ITEMS.map((item) => (
+          <Pressable
+            key={item.key}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: active === item.key }}
+            accessibilityLabel={item.label}
+            onPress={() => {
+              if (active !== item.key) router.navigate(item.href);
+            }}
+            style={styles.item}
+          >
+            <View style={[styles.icon, active === item.key && styles.active]}>
+              <Text
+                style={[
+                  styles.symbol,
+                  active === item.key && { color: colors.green },
+                ]}
+              >
+                {item.icon}
+              </Text>
+            </View>
+            <Text
+              style={[
+                styles.label,
+                active === item.key && {
+                  color: colors.green,
+                  fontWeight: '800',
+                },
+              ]}
+            >
+              {item.label}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
     </View>
   );
 }
-
 const styles = StyleSheet.create({
-  nav: { height: 72, backgroundColor: '#FFFFFF', borderTopWidth: 1, borderTopColor: '#E8EEEA', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', paddingHorizontal: 20 },
-  navItem: { alignItems: 'center', justifyContent: 'center', minWidth: 82, gap: 4 },
-  navIcon: { width: 30, height: 30, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  navIconActive: { backgroundColor: '#E8F4EF' },
-  navIconText: { color: '#8A9993', fontSize: 20, fontWeight: '700' },
-  navIconTextActive: { color: '#176B56' },
-  navLabel: { color: '#8A9993', fontSize: 10, fontWeight: '700' },
-  navLabelActive: { color: '#176B56' },
+  shell: {
+    backgroundColor: '#FFFFFF',
+    borderTopWidth: 1,
+    borderTopColor: colors.line,
+    paddingTop: 8,
+  },
+  nav: {
+    flexDirection: 'row',
+    width: '100%',
+    maxWidth: 760,
+    alignSelf: 'center',
+    paddingHorizontal: 12,
+  },
+  item: {
+    flex: 1,
+    minHeight: 56,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+  },
+  icon: {
+    width: 58,
+    height: 30,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 16,
+  },
+  active: { backgroundColor: colors.mint },
+  symbol: { fontSize: 26, lineHeight: 28, color: colors.muted },
+  label: { color: colors.muted, fontSize: 11, fontWeight: '600' },
 });

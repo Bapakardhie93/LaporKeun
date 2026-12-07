@@ -1,155 +1,366 @@
-import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { router } from 'expo-router';
+import { useState } from 'react';
+import {
+  FlatList,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
 import { AppBottomNav } from '@/components/AppBottomNav';
 import ReportMapSurface from '@/components/ReportMapSurface';
 import { ReportDetailCard } from '@/components/ReportDetailCard';
+import { Button, Chip, EmptyState, Notice, SearchField } from '@/components/Ui';
+import { colors, ui } from '@/constants/theme';
 import { CATEGORY_STYLE } from '@/constants/map';
 import { useLocationTracking } from '@/hooks/useLocationTracking';
 import { useReports } from '@/hooks/useReports';
+import { CATEGORIES, matchesSearch } from '@/utils/reports';
+import { haversineDistanceMeters } from '@/utils/distance';
 import type { ReportCategory } from '@/types/report';
 
-const CATEGORIES: ('Semua' | ReportCategory)[] = [
-  'Semua', 'Jalan berlubang', 'Jalan rusak', 'Banjir', 'Tanah longsor', 'Infrastruktur umum rusak',
-];
-
 export default function MapScreen() {
-  const [activeCategory, setActiveCategory] = useState<(typeof CATEGORIES)[number]>('Semua');
+  const [category, setCategory] = useState<ReportCategory | 'Semua'>('Semua');
+  const [query, setQuery] = useState('');
+  const [demo, setDemo] = useState(true);
+  const [highOnly, setHighOnly] = useState(false);
+  const [nearest, setNearest] = useState(false);
+  const [mode, setMode] = useState<'map' | 'list'>(
+    Platform.OS === 'web' ? 'list' : 'map',
+  );
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [centerRequest, setCenterRequest] = useState(0);
-  const { reports } = useReports();
+  const { reports, localReports, error, retry, hydrated } = useReports();
   const location = useLocationTracking();
-
-  const visibleReports = useMemo(
-    () => activeCategory === 'Semua'
-      ? reports
-      : reports.filter((report) => report.category === activeCategory),
-    [activeCategory, reports],
+  const visible = reports.filter(
+    (r) =>
+      (demo || r.source === 'warga') &&
+      (category === 'Semua' || r.category === category) &&
+      (!highOnly || r.hazard === 'Tinggi') &&
+      matchesSearch(r, query),
   );
-
-  const selectedReport = visibleReports.find((report) => report.id === selectedId) ?? visibleReports[0] ?? null;
-
+  if (nearest && location.coordinate) {
+    const origin = location.coordinate;
+    visible.sort(
+      (a, b) =>
+        haversineDistanceMeters(origin, a.coordinate) -
+        haversineDistanceMeters(origin, b.coordinate),
+    );
+  }
+  const selected = visible.find((r) => r.id === selectedId) ?? visible[0];
+  const reset = () => {
+    setQuery('');
+    setCategory('Semua');
+    setHighOnly(false);
+  };
+  const locate = () => {
+    if (location.permission === 'denied' && !location.canAskAgain)
+      void location.openLocationSettings();
+    else if (!location.tracking) void location.startTracking();
+    else setCenterRequest((n) => n + 1);
+  };
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-      <View style={styles.header}>
-        <View style={styles.brandRow}>
-          <View style={styles.brandMark}><Text style={styles.brandMarkText}>L</Text></View>
-          <View>
-            <Text style={styles.brand}>LaporKeun</Text>
-            <Text style={styles.brandCaption}>PANTAU LINGKUNGAN SEKITAR</Text>
-          </View>
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Pusatkan peta ke lokasi pengguna"
-          onPress={() => {
-            if (!location.coordinate) {
-              void location.startTracking();
-              return;
-            }
-            setCenterRequest((current) => current + 1);
-          }}
-          style={({ pressed }) => [styles.locateButton, pressed && styles.pressed]}
-        >
-          <Text style={styles.locateIcon}>⌖</Text>
-        </Pressable>
-      </View>
-
-      <View style={styles.sectionHeading}>
-        <View>
-          <Text style={styles.screenTitle}>Situasi sekitar</Text>
-          <Text style={styles.screenSubtitle}>Bandung · {visibleReports.length} titik laporan</Text>
-        </View>
-        <View style={styles.livePill}><View style={styles.liveDot} /><Text style={styles.liveText}>PEMANTAUAN</Text></View>
-      </View>
-
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryList}>
-        {CATEGORIES.map((category) => {
-          const active = category === activeCategory;
-          const symbol = category === 'Semua' ? '✦' : CATEGORY_STYLE[category].symbol;
-          return (
-            <Pressable
-              key={category}
-              accessibilityRole="button"
-              accessibilityState={{ selected: active }}
-              onPress={() => {
-                setActiveCategory(category);
-                const firstInFilter = category === 'Semua' ? reports[0] : reports.find((report) => report.category === category);
-                setSelectedId(firstInFilter?.id ?? null);
-              }}
-              style={({ pressed }) => [styles.categoryChip, active && styles.categoryChipActive, pressed && styles.pressed]}
+    <SafeAreaView style={ui.screen} edges={['top', 'left', 'right']}>
+      <FlatList
+        data={mode === 'list' ? visible : []}
+        keyExtractor={(r) => r.id}
+        contentContainerStyle={ui.container}
+        keyboardShouldPersistTaps="handled"
+        ListHeaderComponent={
+          <View style={styles.sections}>
+            <View style={ui.between}>
+              <View style={ui.row}>
+                <View style={styles.brandMark}>
+                  <Text style={styles.brandLetter}>L</Text>
+                </View>
+                <View>
+                  <Text style={styles.brand}>LaporKeun</Text>
+                  <Text style={styles.brandCaption}>
+                    DARI WARGA, UNTUK KOTA
+                  </Text>
+                </View>
+              </View>
+              <View style={styles.localBadge}>
+                <Text style={styles.localText}>● Lokal</Text>
+              </View>
+            </View>
+            {mode === 'list' && (
+              <View style={styles.hero}>
+                <Text style={styles.heroEyebrow}>
+                  LANGKAH KECIL, DAMPAK BAIK
+                </Text>
+                <Text style={styles.heroTitle}>
+                  Lingkungan lebih baik,{'\n'}dimulai dari kita.
+                </Text>
+                <Text style={styles.heroCopy}>
+                  Tandai masalah di sekitar. Simpan laporan, bantu perubahan.
+                </Text>
+                <View style={styles.heroBottom}>
+                  <View>
+                    <Text style={styles.heroNumber}>
+                      {String(localReports.length).padStart(2, '0')}
+                    </Text>
+                    <Text style={styles.heroCaption}>laporan Anda</Text>
+                  </View>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => router.navigate('/report')}
+                    style={styles.heroButton}
+                  >
+                    <Text style={styles.heroButtonText}>+ Buat laporan</Text>
+                  </Pressable>
+                </View>
+                <Text style={styles.heroFootnote}>
+                  Laporan tersimpan di perangkat, belum dikirim ke petugas.
+                </Text>
+              </View>
+            )}
+            {error && (
+              <Notice
+                error
+                action="Coba muat ulang"
+                onAction={() => void retry()}
+              >
+                {error}
+              </Notice>
+            )}
+            <View>
+              <Text style={ui.eyebrow}>JELAJAHI SEKITAR</Text>
+              <Text style={[ui.sectionTitle, { marginTop: 5 }]}>
+                Apa yang terjadi hari ini?
+              </Text>
+            </View>
+            <SearchField value={query} onChangeText={setQuery} />
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.chips}
             >
-              <Text style={[styles.categoryChipSymbol, active && styles.categoryChipSymbolActive]}>{symbol}</Text>
-              <Text style={[styles.categoryChipText, active && styles.categoryChipTextActive]}>{category}</Text>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
-
-      <View style={styles.mapFrame}>
-        <ReportMapSurface
-          reports={visibleReports}
-          selectedId={selectedReport?.id ?? null}
-          onSelectReport={setSelectedId}
-          userCoordinate={location.coordinate}
-          hasLocationPermission={location.permission === 'granted'}
-          tracking={location.tracking}
-          centerRequest={centerRequest}
-        />
-        <View style={styles.detailOverlay}>
-          <View style={styles.detailHandle} />
+              {(['Semua', ...CATEGORIES] as const).map((item) => (
+                <Chip
+                  key={item}
+                  label={item === 'Semua' ? item : CATEGORY_STYLE[item].short}
+                  selected={category === item}
+                  onPress={() => setCategory(item)}
+                />
+              ))}
+            </ScrollView>
+            <View style={ui.wrap}>
+              <Chip
+                label="Bahaya tinggi"
+                selected={highOnly}
+                onPress={() => setHighOnly(!highOnly)}
+              />
+              {location.coordinate && (
+                <Chip
+                  label="Terdekat"
+                  selected={nearest}
+                  onPress={() => setNearest(!nearest)}
+                />
+              )}
+            </View>
+            <View style={ui.between}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.filterLabel}>Tampilkan data contoh</Text>
+                <Text style={ui.hint}>5 titik simulasi di Bandung</Text>
+              </View>
+              <Switch
+                accessibilityLabel="Tampilkan data contoh"
+                value={demo}
+                onValueChange={setDemo}
+                trackColor={{ false: colors.line, true: colors.green }}
+                thumbColor="#FFFFFF"
+              />
+            </View>
+            <View style={ui.between}>
+              <Text style={ui.sectionTitle}>{visible.length} laporan</Text>
+              {Platform.OS !== 'web' && (
+                <View style={ui.row}>
+                  <Chip
+                    label="Peta"
+                    selected={mode === 'map'}
+                    onPress={() => setMode('map')}
+                  />
+                  <Chip
+                    label="Daftar"
+                    selected={mode === 'list'}
+                    onPress={() => setMode('list')}
+                  />
+                </View>
+              )}
+            </View>
+            <Button
+              title={
+                location.loading
+                  ? 'Membaca lokasi…'
+                  : location.permission === 'denied' && !location.canAskAgain
+                    ? 'Buka pengaturan lokasi'
+                    : location.tracking
+                      ? 'Pusatkan ke lokasi saya'
+                      : 'Gunakan lokasi saya'
+              }
+              loading={location.loading}
+              onPress={locate}
+              variant="secondary"
+            />
+            {location.error && <Notice error>{location.error}</Notice>}
+            {!hydrated && !error && <Notice>Memuat laporan tersimpan…</Notice>}
+            {mode === 'map' && (
+              <>
+                <View style={styles.map}>
+                  <ReportMapSurface
+                    reports={visible}
+                    selectedId={selected?.id ?? null}
+                    onSelectReport={setSelectedId}
+                    userCoordinate={location.coordinate}
+                    hasLocationPermission={location.permission === 'granted'}
+                    tracking={location.tracking}
+                    centerRequest={centerRequest}
+                  />
+                </View>
+                {selected && (
+                  <ReportDetailCard
+                    report={selected}
+                    userCoordinate={location.coordinate}
+                  />
+                )}
+              </>
+            )}
+            {visible.length === 0 && (
+              <EmptyState
+                title="Belum ada laporan yang cocok"
+                description="Coba kata kunci atau kategori lain, atau buat laporan pertama Anda."
+                action="Reset pencarian & filter"
+                onAction={reset}
+              />
+            )}
+          </View>
+        }
+        renderItem={({ item }) => (
           <ReportDetailCard
-            report={selectedReport}
+            report={item}
             userCoordinate={location.coordinate}
-            onEnableLocation={location.startTracking}
-            onOpenSettings={location.openLocationSettings}
-            needsSettings={location.permission === 'denied' && !location.canAskAgain}
-            locationLoading={location.loading}
-            locationError={location.error}
           />
-        </View>
-      </View>
-
-      <View style={styles.footer}>
-        <View style={styles.footerBrand}><View style={styles.footerPulse} /><Text style={styles.footerText}>Bersama jaga lingkungan kita</Text></View>
-        <Text style={styles.footerData}>LOKAL-FIRST</Text>
-      </View>
+        )}
+        ListFooterComponent={
+          <Text style={styles.footer}>
+            Setiap laporan adalah langkah untuk kota yang lebih baik.
+          </Text>
+        }
+      />
       <AppBottomNav active="map" />
     </SafeAreaView>
   );
 }
-
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: '#F7F9F7' },
-  header: { height: 62, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  brandMark: { width: 37, height: 37, borderRadius: 13, backgroundColor: '#176B56', alignItems: 'center', justifyContent: 'center' },
-  brandMarkText: { color: '#FFFFFF', fontWeight: '900', fontSize: 20 },
-  brand: { color: '#172B26', fontSize: 18, lineHeight: 21, fontWeight: '900', letterSpacing: -0.4 },
-  brandCaption: { color: '#8A9993', fontSize: 8, fontWeight: '800', letterSpacing: 1.1, marginTop: 2 },
-  locateButton: { width: 40, height: 40, borderRadius: 14, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E7ECE9', alignItems: 'center', justifyContent: 'center' },
-  locateIcon: { color: '#176B56', fontSize: 23, lineHeight: 26 },
-  sectionHeading: { paddingHorizontal: 20, paddingTop: 7, paddingBottom: 13, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  screenTitle: { color: '#172B26', fontSize: 24, fontWeight: '900', letterSpacing: -0.7 },
-  screenSubtitle: { color: '#7D8C86', fontSize: 12, fontWeight: '600', marginTop: 3 },
-  livePill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 9, paddingVertical: 7, borderRadius: 99, backgroundColor: '#E8F4EF' },
-  liveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#31856B' },
-  liveText: { color: '#31856B', fontSize: 8, fontWeight: '900', letterSpacing: 0.6 },
-  categoryList: { paddingHorizontal: 20, paddingBottom: 13, gap: 8, alignItems: 'center' },
-  categoryChip: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 34, borderRadius: 99, backgroundColor: '#FFFFFF', borderColor: '#E7ECE9', borderWidth: 1, paddingHorizontal: 12 },
-  categoryChipActive: { backgroundColor: '#176B56', borderColor: '#176B56' },
-  categoryChipSymbol: { color: '#71817C', fontSize: 12, fontWeight: '900' },
-  categoryChipSymbolActive: { color: '#D5F2E8' },
-  categoryChipText: { color: '#5E7069', fontSize: 10, fontWeight: '700' },
-  categoryChipTextActive: { color: '#FFFFFF' },
-  mapFrame: { flex: 1, minHeight: 350, marginHorizontal: 12, marginBottom: 8, borderRadius: 27, overflow: 'hidden', backgroundColor: '#E7EFEB' },
-  detailOverlay: { position: 'absolute', bottom: 0, left: 0, right: 0, paddingHorizontal: 10, paddingBottom: 10, paddingTop: 20, backgroundColor: 'rgba(245, 248, 246, 0.84)', borderTopLeftRadius: 28, borderTopRightRadius: 28 },
-  detailHandle: { position: 'absolute', top: 8, alignSelf: 'center', width: 34, height: 4, backgroundColor: '#C5D0CA', borderRadius: 3 },
-  footer: { height: 35, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  footerBrand: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  footerPulse: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#176B56' },
-  footerText: { color: '#71817C', fontSize: 10, fontWeight: '600' },
-  footerData: { color: '#A0ABA6', fontSize: 8, fontWeight: '900', letterSpacing: 1 },
-  pressed: { opacity: 0.75 },
+  sections: { gap: 18 },
+  brandMark: {
+    width: 42,
+    height: 42,
+    borderRadius: 15,
+    backgroundColor: colors.green,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  brandLetter: { color: colors.lime, fontSize: 26, fontWeight: '900' },
+  brand: {
+    color: colors.ink,
+    fontSize: 20,
+    fontWeight: '800',
+    letterSpacing: -0.6,
+  },
+  brandCaption: {
+    color: colors.muted,
+    fontSize: 8,
+    letterSpacing: 1,
+    fontWeight: '700',
+    marginTop: 3,
+  },
+  localBadge: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 16,
+    backgroundColor: colors.mint,
+  },
+  localText: { color: colors.green, fontSize: 11, fontWeight: '700' },
+  hero: {
+    backgroundColor: colors.dark,
+    borderRadius: 25,
+    padding: 23,
+    overflow: 'hidden',
+  },
+  heroEyebrow: {
+    color: colors.lime,
+    fontSize: 9,
+    letterSpacing: 1.4,
+    fontWeight: '800',
+  },
+  heroTitle: {
+    color: '#FFFFFF',
+    fontSize: 27,
+    lineHeight: 34,
+    fontWeight: '800',
+    letterSpacing: -0.6,
+    marginTop: 13,
+  },
+  heroCopy: {
+    color: '#C0D6C9',
+    fontSize: 13,
+    lineHeight: 20,
+    maxWidth: 330,
+    marginTop: 10,
+  },
+  heroBottom: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 16,
+    marginTop: 23,
+  },
+  heroNumber: {
+    color: colors.lime,
+    fontSize: 30,
+    fontWeight: '700',
+    letterSpacing: -1,
+  },
+  heroCaption: { color: '#C0D6C9', fontSize: 11, marginTop: 2 },
+  heroButton: {
+    backgroundColor: colors.lime,
+    borderRadius: 14,
+    minHeight: 48,
+    paddingHorizontal: 18,
+    justifyContent: 'center',
+  },
+  heroButtonText: { color: colors.dark, fontSize: 13, fontWeight: '800' },
+  heroFootnote: {
+    color: '#B5CFBF',
+    fontSize: 10,
+    lineHeight: 16,
+    marginTop: 18,
+  },
+  chips: { gap: 8 },
+  filterLabel: {
+    color: colors.ink,
+    fontSize: 13,
+    fontWeight: '700',
+    marginBottom: 4,
+  },
+  map: {
+    height: 340,
+    borderRadius: 23,
+    overflow: 'hidden',
+    backgroundColor: colors.mint,
+  },
+  footer: {
+    color: colors.muted,
+    fontSize: 12,
+    textAlign: 'center',
+    paddingVertical: 8,
+    lineHeight: 18,
+  },
 });

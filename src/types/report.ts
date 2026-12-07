@@ -26,3 +26,12 @@ export type InfrastructureReport = {
   source?: ReportSource;
   photoUri?: string;
 };
+
+export type ReportDraft = {
+  title: string;
+  description: string;
+  category: ReportCategory;
+  hazard: HazardLevel;
+  coordinate?: Coordinate;
+  photoUri?: string;
+};

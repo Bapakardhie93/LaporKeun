@@ -1,209 +1,578 @@
 import * as ImagePicker from 'expo-image-picker';
-import { router } from 'expo-router';
-import { useState } from 'react';
-import { Alert, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useRef, useState, type ComponentRef } from 'react';
+import {
+  Image,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
 import { AppBottomNav } from '@/components/AppBottomNav';
-import { BANDUNG_CENTER, CATEGORY_STYLE, HAZARD_STYLE } from '@/constants/map';
+import { Button, Chip, EmptyState, Notice } from '@/components/Ui';
+import { colors, ui } from '@/constants/theme';
+import { CATEGORY_STYLE } from '@/constants/map';
 import { useLocationTracking } from '@/hooks/useLocationTracking';
 import { useReports } from '@/hooks/useReports';
-import type { HazardLevel, InfrastructureReport, ReportCategory } from '@/types/report';
-
-const CATEGORIES: ReportCategory[] = ['Jalan berlubang', 'Jalan rusak', 'Banjir', 'Tanah longsor', 'Infrastruktur umum rusak'];
-const HAZARDS: HazardLevel[] = ['Rendah', 'Sedang', 'Tinggi'];
+import {
+  CATEGORIES,
+  EMPTY_DRAFT,
+  HAZARDS,
+  createReportId,
+} from '@/utils/reports';
+import { isValidCoordinate } from '@/utils/distance';
+import type { InfrastructureReport, ReportDraft } from '@/types/report';
 
 export default function ReportScreen() {
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [category, setCategory] = useState<ReportCategory>('Jalan berlubang');
-  const [hazard, setHazard] = useState<HazardLevel>('Sedang');
-  const [photoUri, setPhotoUri] = useState<string | undefined>();
-  const [submitting, setSubmitting] = useState(false);
-  const location = useLocationTracking();
-  const { addReport } = useReports();
-
-  const choosePhoto = async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsEditing: true,
-      aspect: [4, 3],
-      quality: 0.8,
-    });
-    if (!result.canceled) setPhotoUri(result.assets[0].uri);
-  };
-
-  const takePhoto = async () => {
-    const permission = await ImagePicker.requestCameraPermissionsAsync();
-    if (!permission.granted) {
-      Alert.alert('Izin kamera diperlukan', 'Izinkan akses kamera untuk mengambil foto kondisi di lapangan.');
-      return;
-    }
-    const result = await ImagePicker.launchCameraAsync({ allowsEditing: true, aspect: [4, 3], quality: 0.8 });
-    if (!result.canceled) setPhotoUri(result.assets[0].uri);
-  };
-
-  const submit = async () => {
-    if (!title.trim() || !description.trim()) {
-      Alert.alert('Lengkapi laporan', 'Judul dan deskripsi perlu diisi sebelum laporan dikirim.');
-      return;
-    }
-    if (!location.coordinate) {
-      Alert.alert('Lokasi belum tersedia', 'Aktifkan lokasi terlebih dahulu agar laporan ditempatkan pada titik yang benar.');
-      return;
-    }
-
-    setSubmitting(true);
-    const report: InfrastructureReport = {
-      id: `local-${Date.now()}`,
-      title: title.trim(),
-      description: description.trim(),
-      category,
-      hazard,
-      status: 'Baru',
-      reportedAt: 'Baru saja',
-      coordinate: location.coordinate ?? BANDUNG_CENTER,
-      source: 'warga',
-      photoUri,
-    };
-    await addReport(report);
-    setSubmitting(false);
-    router.replace('/my-reports');
-  };
-
+  const params = useLocalSearchParams<{ id?: string }>();
+  const id = typeof params.id === 'string' ? params.id : undefined;
+  const store = useReports();
+  const existing = store.localReports.find((r) => r.id === id);
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <View style={styles.header}>
-            <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Kembali">
-              <Text style={styles.back}>‹</Text>
-            </Pressable>
-            <View style={styles.headerCopy}>
-              <Text style={styles.eyebrow}>KONTRIBUSI WARGA</Text>
-              <Text style={styles.title}>Buat laporan</Text>
-            </View>
-            <View style={styles.headerBadge}><Text style={styles.headerBadgeText}>01</Text></View>
-          </View>
-
-          <View style={styles.introCard}>
-            <Text style={styles.introTitle}>Bantu tandai masalah di sekitar</Text>
-            <Text style={styles.introText}>Laporan yang jelas membantu warga lain lebih waspada dan memudahkan tindak lanjut.</Text>
-          </View>
-
-          <Text style={styles.label}>Kategori masalah</Text>
-          <View style={styles.chipWrap}>
-            {CATEGORIES.map((item) => (
-              <Pressable key={item} onPress={() => setCategory(item)} style={[styles.choiceChip, category === item && styles.choiceChipActive]}>
-                <Text style={[styles.choiceSymbol, category === item && styles.choiceTextActive]}>{CATEGORY_STYLE[item].symbol}</Text>
-                <Text style={[styles.choiceText, category === item && styles.choiceTextActive]}>{CATEGORY_STYLE[item].short}</Text>
-              </Pressable>
-            ))}
-          </View>
-
-          <Text style={styles.label}>Judul singkat</Text>
-          <TextInput value={title} onChangeText={setTitle} placeholder="Contoh: Lubang besar di dekat sekolah" placeholderTextColor="#9AA7A1" style={styles.input} maxLength={80} />
-
-          <Text style={styles.label}>Ceritakan kondisinya</Text>
-          <TextInput value={description} onChangeText={setDescription} placeholder="Jelaskan lokasi, dampak, dan kondisi terbaru" placeholderTextColor="#9AA7A1" style={[styles.input, styles.textArea]} multiline textAlignVertical="top" maxLength={400} />
-
-          <Text style={styles.label}>Tingkat bahaya</Text>
-          <View style={styles.hazardRow}>
-            {HAZARDS.map((item) => (
-              <Pressable key={item} onPress={() => setHazard(item)} style={[styles.hazardChoice, hazard === item && { borderColor: HAZARD_STYLE[item].color, backgroundColor: `${HAZARD_STYLE[item].color}12` }]}>
-                <View style={[styles.hazardDot, { backgroundColor: HAZARD_STYLE[item].color }]} />
-                <Text style={[styles.hazardChoiceText, hazard === item && { color: HAZARD_STYLE[item].color }]}>{item}</Text>
-              </Pressable>
-            ))}
-          </View>
-
-          <Text style={styles.label}>Foto kondisi <Text style={styles.optional}>(opsional)</Text></Text>
-          {photoUri ? (
-            <View style={styles.photoPreviewWrap}>
-              <Image source={{ uri: photoUri }} style={styles.photoPreview} />
-              <Pressable onPress={() => setPhotoUri(undefined)} style={styles.removePhoto}><Text style={styles.removePhotoText}>Hapus</Text></Pressable>
-            </View>
-          ) : (
-            <View style={styles.photoActions}>
-              <Pressable onPress={takePhoto} style={styles.photoButton}><Text style={styles.photoButtonIcon}>⌾</Text><Text style={styles.photoButtonText}>Ambil foto</Text></Pressable>
-              <Pressable onPress={choosePhoto} style={styles.photoButton}><Text style={styles.photoButtonIcon}>▧</Text><Text style={styles.photoButtonText}>Pilih galeri</Text></Pressable>
-            </View>
-          )}
-
-          <Text style={styles.label}>Lokasi laporan</Text>
-          <View style={styles.locationCard}>
-            <View style={styles.locationIcon}><Text style={styles.locationIconText}>⌖</Text></View>
-            <View style={styles.locationCopy}>
-              <Text style={styles.locationTitle}>{location.coordinate ? 'Lokasi perangkat siap' : 'Lokasi belum dipilih'}</Text>
-              <Text style={styles.locationText}>{location.coordinate ? 'Titik laporan akan memakai posisi Anda saat ini.' : 'Diperlukan agar laporan muncul pada titik yang tepat.'}</Text>
-            </View>
-            <Pressable onPress={location.startTracking} disabled={location.loading} style={[styles.locationAction, location.loading && styles.disabled]}>
-              <Text style={styles.locationActionText}>{location.coordinate ? 'Diperbarui' : 'Gunakan'}</Text>
-            </Pressable>
-          </View>
-          {location.error && <Text style={styles.errorText}>{location.error}</Text>}
-
-          <Pressable onPress={submit} disabled={submitting} style={({ pressed }) => [styles.submitButton, pressed && styles.pressed, submitting && styles.disabled]}>
-            <Text style={styles.submitText}>{submitting ? 'Menyimpan…' : 'Simpan laporan'}</Text>
-            <Text style={styles.submitArrow}>→</Text>
-          </Pressable>
-          <Text style={styles.privacyNote}>Untuk saat ini laporan disimpan di perangkat ini. Sinkronisasi server akan ditambahkan pada tahap backend.</Text>
-        </ScrollView>
-      </KeyboardAvoidingView>
+    <SafeAreaView style={ui.screen} edges={['top', 'left', 'right']}>
+      {!store.hydrated ? (
+        <View style={ui.container}>
+          <Notice
+            error={!!store.error}
+            action={store.error ? 'Coba muat ulang' : undefined}
+            onAction={() => void store.retry()}
+          >
+            {store.error ?? 'Menyiapkan form laporan…'}
+          </Notice>
+        </View>
+      ) : id && !existing ? (
+        <View style={ui.container}>
+          <EmptyState
+            title="Laporan tidak ditemukan"
+            description="Laporan ini mungkin sudah dihapus dari perangkat."
+            action="Kembali ke laporan saya"
+            onAction={() => router.dismissTo('/my-reports')}
+          />
+        </View>
+      ) : (
+        <ReportEditor
+          key={id ?? 'new'}
+          existing={existing}
+          initial={existing ?? store.draft ?? EMPTY_DRAFT}
+        />
+      )}
       <AppBottomNav active="report" />
     </SafeAreaView>
   );
 }
 
+function ReportEditor({
+  existing,
+  initial,
+}: {
+  existing?: InfrastructureReport;
+  initial: ReportDraft;
+}) {
+  const store = useReports();
+  const location = useLocationTracking();
+  const [form, setForm] = useState<ReportDraft>({ ...initial });
+  const [latitude, setLatitude] = useState(
+    initial.coordinate?.latitude.toString() ?? '',
+  );
+  const [longitude, setLongitude] = useState(
+    initial.coordinate?.longitude.toString() ?? '',
+  );
+  const [manual, setManual] = useState(false);
+  const [busy, setBusy] = useState<'report' | 'draft' | 'photo' | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [invalid, setInvalid] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const saving = useRef(false);
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const patch = (value: Partial<ReportDraft>) => {
+    setForm((current) => ({ ...current, ...value }));
+    setNotice(null);
+  };
+  const coordinate =
+    latitude.trim() && longitude.trim()
+      ? {
+          latitude: Number(latitude.replace(',', '.')),
+          longitude: Number(longitude.replace(',', '.')),
+        }
+      : undefined;
+  const coordinateValid = coordinate && isValidCoordinate(coordinate);
+  const showError = (message: string) => {
+    setError(message);
+    scroll.current?.scrollTo({ y: 0, animated: true });
+  };
+  const pickPhoto = async (camera: boolean) => {
+    if (saving.current) return;
+    saving.current = true;
+    setBusy('photo');
+    setError(null);
+    try {
+      if (camera && Platform.OS !== 'web') {
+        const permission = await ImagePicker.requestCameraPermissionsAsync();
+        if (!permission.granted)
+          throw new Error(
+            'Izin kamera belum diberikan. Izinkan kamera di pengaturan perangkat, atau pilih foto dari galeri.',
+          );
+      }
+      const options: ImagePicker.ImagePickerOptions = {
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [4, 3],
+        quality: 0.75,
+      };
+      const result = await (camera
+        ? ImagePicker.launchCameraAsync(options)
+        : ImagePicker.launchImageLibraryAsync(options));
+      if (result.canceled || !result.assets[0]) return;
+      const asset = result.assets[0];
+      if (asset.fileSize && asset.fileSize > 5 * 1024 * 1024)
+        throw new Error(
+          'Foto terlalu besar. Pilih gambar berukuran maksimal 5 MB.',
+        );
+      if (asset.mimeType && !asset.mimeType.startsWith('image/'))
+        throw new Error('Pilih berkas gambar.');
+      patch({ photoUri: asset.uri });
+    } catch (e) {
+      showError(
+        e instanceof Error
+          ? e.message
+          : 'Foto tidak dapat dibuka. Silakan coba lagi.',
+      );
+    } finally {
+      setBusy(null);
+      saving.current = false;
+    }
+  };
+  const fillCurrentLocation = async () => {
+    setError(null);
+    if (location.permission === 'denied' && !location.canAskAgain) {
+      await location.openLocationSettings();
+      return;
+    }
+    const point = await location.startTracking();
+    if (point) {
+      setLatitude(String(point.latitude));
+      setLongitude(String(point.longitude));
+      setNotice(
+        'Lokasi berhasil diisi. Pastikan titik sesuai lokasi kejadian.',
+      );
+    }
+  };
+  const submit = async (asDraft: boolean) => {
+    if (saving.current) return;
+    setError(null);
+    setInvalid(!asDraft);
+    if (
+      !asDraft &&
+      (!form.title.trim() || !form.description.trim() || !coordinateValid)
+    ) {
+      showError(
+        'Lengkapi judul, deskripsi, dan lokasi kejadian sebelum menyimpan laporan.',
+      );
+      return;
+    }
+    if ((latitude.trim() || longitude.trim()) && !coordinateValid) {
+      showError(
+        'Koordinat belum valid. Isi lintang −90 hingga 90 dan bujur −180 hingga 180.',
+      );
+      return;
+    }
+    if (
+      asDraft &&
+      !form.title.trim() &&
+      !form.description.trim() &&
+      !form.photoUri &&
+      !coordinate
+    ) {
+      showError(
+        'Tulis judul, deskripsi, atau tambahkan foto sebelum menyimpan draft.',
+      );
+      return;
+    }
+    saving.current = true;
+    setBusy(asDraft ? 'draft' : 'report');
+    const payload: ReportDraft = {
+      ...form,
+      title: form.title.trim(),
+      description: form.description.trim(),
+      coordinate,
+    };
+    try {
+      if (asDraft) await store.saveDraft(payload);
+      else
+        await store.saveReport(
+          {
+            ...payload,
+            coordinate: coordinate!,
+            id: existing?.id ?? createReportId(),
+            status: existing?.status ?? 'Baru',
+            reportedAt: existing?.reportedAt ?? new Date().toISOString(),
+            source: 'warga',
+          },
+          !existing,
+          !!existing,
+        );
+      router.dismissTo('/my-reports');
+    } catch (e) {
+      showError(
+        e instanceof Error
+          ? e.message
+          : 'Laporan belum tersimpan. Silakan coba lagi.',
+      );
+    } finally {
+      saving.current = false;
+      setBusy(null);
+    }
+  };
+  const readyCount = [
+    !!form.title.trim() && !!form.description.trim(),
+    !!form.photoUri,
+    !!coordinateValid,
+  ].filter(Boolean).length;
+  return (
+    <KeyboardAvoidingView
+      style={{ flex: 1 }}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      <ScrollView
+        ref={scroll}
+        contentContainerStyle={ui.container}
+        keyboardShouldPersistTaps="handled"
+      >
+        <View>
+          <Text style={ui.eyebrow}>
+            {existing ? 'PERBARUI CATATAN' : 'SUARA UNTUK LINGKUNGAN'}
+          </Text>
+          <Text style={[ui.title, { marginTop: 6 }]}>
+            {existing ? 'Edit laporan' : 'Buat laporan'}
+          </Text>
+          <Text style={ui.subtitle}>
+            Ceritakan kondisinya. Perubahan dimulai dari informasi yang jelas.
+          </Text>
+        </View>
+        <View style={styles.progress}>
+          <View style={ui.between}>
+            <Text style={styles.progressTitle}>Detail · Foto · Lokasi</Text>
+            <Text style={ui.hint}>{readyCount}/3 terisi</Text>
+          </View>
+          <View style={ui.row}>
+            {[0, 1, 2].map((step) => (
+              <View
+                key={step}
+                style={[
+                  styles.progressBar,
+                  step < readyCount && { backgroundColor: colors.green },
+                ]}
+              />
+            ))}
+          </View>
+          <Text style={ui.hint}>
+            Foto opsional. Detail dan lokasi wajib untuk laporan.
+          </Text>
+        </View>
+        {!existing && store.draft && (
+          <Notice>
+            Draft tersimpan Anda sudah dimuat. Lanjutkan kapan pun Anda siap.
+          </Notice>
+        )}
+        {error && <Notice error>{error}</Notice>}
+        {notice && <Notice>{notice}</Notice>}
+        <View style={ui.card}>
+          <View style={ui.row}>
+            <Text style={styles.step}>01</Text>
+            <Text style={ui.sectionTitle}>Apa masalahnya?</Text>
+          </View>
+          <Text style={ui.hint}>Pilih kategori yang paling sesuai.</Text>
+          <View style={ui.wrap}>
+            {CATEGORIES.map((category) => (
+              <Chip
+                key={category}
+                label={`${CATEGORY_STYLE[category].symbol} ${CATEGORY_STYLE[category].short}`}
+                selected={form.category === category}
+                onPress={() => patch({ category })}
+              />
+            ))}
+          </View>
+          <Text style={styles.selectedCategory}>{form.category}</Text>
+          <View>
+            <Text style={ui.label}>Judul laporan *</Text>
+            <TextInput
+              accessibilityLabel="Judul laporan"
+              editable={!busy}
+              value={form.title}
+              onChangeText={(title) => patch({ title })}
+              placeholder="Contoh: Jalan berlubang dekat sekolah"
+              placeholderTextColor={colors.muted}
+              style={[
+                ui.input,
+                invalid && !form.title.trim() && styles.invalid,
+              ]}
+              maxLength={80}
+            />
+            <Text style={styles.counter}>{form.title.length}/80</Text>
+          </View>
+          <View>
+            <Text style={ui.label}>Ceritakan kondisinya *</Text>
+            <TextInput
+              accessibilityLabel="Deskripsi laporan"
+              editable={!busy}
+              value={form.description}
+              onChangeText={(description) => patch({ description })}
+              placeholder="Apa yang terjadi? Sebutkan patokan lokasi dan dampaknya."
+              placeholderTextColor={colors.muted}
+              style={[
+                ui.input,
+                styles.textarea,
+                invalid && !form.description.trim() && styles.invalid,
+              ]}
+              multiline
+              textAlignVertical="top"
+              maxLength={400}
+            />
+            <Text style={styles.counter}>{form.description.length}/400</Text>
+          </View>
+          <View>
+            <Text style={ui.label}>Tingkat bahaya</Text>
+            <View style={ui.wrap}>
+              {HAZARDS.map((hazard) => (
+                <Chip
+                  key={hazard}
+                  label={
+                    hazard === 'Tinggi'
+                      ? '■ Tinggi'
+                      : hazard === 'Sedang'
+                        ? '▲ Sedang'
+                        : '● Rendah'
+                  }
+                  selected={form.hazard === hazard}
+                  onPress={() => patch({ hazard })}
+                />
+              ))}
+            </View>
+            <Text style={[ui.hint, { marginTop: 10 }]}>
+              {form.hazard === 'Tinggi'
+                ? 'Berisiko langsung terhadap keselamatan warga.'
+                : form.hazard === 'Sedang'
+                  ? 'Mengganggu aktivitas dan perlu ditangani.'
+                  : 'Gangguan ringan yang tetap perlu diperhatikan.'}
+            </Text>
+          </View>
+        </View>
+        <View style={ui.card}>
+          <View style={ui.row}>
+            <Text style={styles.step}>02</Text>
+            <Text style={ui.sectionTitle}>Tambahkan foto</Text>
+          </View>
+          <Text style={ui.hint}>
+            Bantu jelaskan kondisi. Opsional, maksimal 5 MB.
+          </Text>
+          {form.photoUri ? (
+            <>
+              <Image
+                source={{ uri: form.photoUri }}
+                accessibilityLabel="Pratinjau foto laporan"
+                style={styles.photo}
+              />
+              <Button
+                title="Hapus foto"
+                variant="secondary"
+                disabled={!!busy}
+                onPress={() => patch({ photoUri: undefined })}
+              />
+            </>
+          ) : (
+            <View style={styles.photoPlaceholder}>
+              <Text style={styles.photoSymbol}>▧</Text>
+              <Text style={styles.photoLabel}>
+                Satu foto, cerita lebih jelas
+              </Text>
+              <Text style={ui.hint}>Ambil dari jarak yang aman.</Text>
+            </View>
+          )}
+          <View style={ui.row}>
+            <View style={{ flex: 1 }}>
+              <Button
+                title="Kamera"
+                variant="secondary"
+                disabled={!!busy}
+                onPress={() => void pickPhoto(true)}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Button
+                title="Galeri"
+                variant="secondary"
+                disabled={!!busy}
+                onPress={() => void pickPhoto(false)}
+              />
+            </View>
+          </View>
+          {busy === 'photo' && <Text style={ui.hint}>Membuka foto…</Text>}
+        </View>
+        <View style={ui.card}>
+          <View style={ui.row}>
+            <Text style={styles.step}>03</Text>
+            <Text style={ui.sectionTitle}>Lokasi kejadian *</Text>
+          </View>
+          <Text style={ui.hint}>
+            Gunakan posisi Anda jika berada di lokasi, atau isi koordinat secara
+            manual.
+          </Text>
+          {coordinateValid && (
+            <View style={styles.coordinate}>
+              <Text style={styles.coordinateTitle}>⌖ Titik laporan siap</Text>
+              <Text style={ui.hint}>
+                {coordinate.latitude.toFixed(5)},{' '}
+                {coordinate.longitude.toFixed(5)}
+              </Text>
+            </View>
+          )}
+          <Button
+            title={
+              location.permission === 'denied' && !location.canAskAgain
+                ? 'Buka pengaturan lokasi'
+                : 'Gunakan lokasi saya'
+            }
+            variant="secondary"
+            loading={location.loading}
+            disabled={!!busy}
+            onPress={() => void fillCurrentLocation()}
+          />
+          {location.error && <Notice error>{location.error}</Notice>}
+          <Button
+            title={manual ? 'Tutup koordinat manual' : 'Isi koordinat manual'}
+            variant="secondary"
+            onPress={() => setManual(!manual)}
+          />
+          {manual && (
+            <View style={{ gap: 12 }}>
+              <View>
+                <Text style={ui.label}>Lintang (latitude)</Text>
+                <TextInput
+                  accessibilityLabel="Lintang"
+                  editable={!busy}
+                  value={latitude}
+                  onChangeText={setLatitude}
+                  placeholder="Contoh: -6.9175"
+                  placeholderTextColor={colors.muted}
+                  style={ui.input}
+                  keyboardType="numbers-and-punctuation"
+                />
+              </View>
+              <View>
+                <Text style={ui.label}>Bujur (longitude)</Text>
+                <TextInput
+                  accessibilityLabel="Bujur"
+                  editable={!busy}
+                  value={longitude}
+                  onChangeText={setLongitude}
+                  placeholder="Contoh: 107.6191"
+                  placeholderTextColor={colors.muted}
+                  style={ui.input}
+                  keyboardType="numbers-and-punctuation"
+                />
+              </View>
+              <Text style={ui.hint}>
+                Salin koordinat dari aplikasi peta. Lintang −90…90, bujur
+                −180…180.
+              </Text>
+            </View>
+          )}
+          {invalid && !coordinateValid && (
+            <Text style={{ color: colors.red, fontSize: 13 }}>
+              Lokasi kejadian wajib diisi.
+            </Text>
+          )}
+        </View>
+        <Button
+          title={existing ? 'Simpan perubahan' : 'Simpan laporan'}
+          loading={busy === 'report'}
+          disabled={!!busy || location.loading}
+          onPress={() => void submit(false)}
+        />
+        {!existing && (
+          <Button
+            title="Simpan sebagai draft"
+            variant="secondary"
+            loading={busy === 'draft'}
+            disabled={!!busy}
+            onPress={() => void submit(true)}
+          />
+        )}
+        <Text style={styles.privacy}>
+          Laporan dan foto disimpan di perangkat ini, belum dikirim ke petugas.
+          Simpan draft sebelum meninggalkan form.
+        </Text>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  safeArea: { flex: 1, backgroundColor: '#F7F9F7' },
-  content: { padding: 20, paddingBottom: 28 },
-  header: { flexDirection: 'row', alignItems: 'center', marginBottom: 18 },
-  back: { color: '#176B56', fontSize: 38, lineHeight: 34, width: 34 },
-  headerCopy: { flex: 1 },
-  eyebrow: { color: '#7D8C86', fontSize: 9, fontWeight: '900', letterSpacing: 1.2 },
-  title: { color: '#172B26', fontSize: 26, fontWeight: '900', marginTop: 2 },
-  headerBadge: { width: 38, height: 38, borderRadius: 13, backgroundColor: '#E8F4EF', alignItems: 'center', justifyContent: 'center' },
-  headerBadgeText: { color: '#176B56', fontWeight: '900' },
-  introCard: { backgroundColor: '#176B56', borderRadius: 20, padding: 18, marginBottom: 20 },
-  introTitle: { color: '#FFFFFF', fontSize: 16, fontWeight: '900' },
-  introText: { color: '#D5F2E8', fontSize: 12, lineHeight: 18, marginTop: 5 },
-  label: { color: '#304E44', fontSize: 12, fontWeight: '900', marginBottom: 9, marginTop: 14 },
-  optional: { color: '#8A9993', fontWeight: '600' },
-  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  choiceChip: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 99, borderWidth: 1, borderColor: '#E0E9E4', backgroundColor: '#FFFFFF', paddingHorizontal: 11, paddingVertical: 9 },
-  choiceChipActive: { borderColor: '#176B56', backgroundColor: '#E8F4EF' },
-  choiceSymbol: { color: '#71817C', fontWeight: '900' },
-  choiceText: { color: '#5E7069', fontSize: 11, fontWeight: '800' },
-  choiceTextActive: { color: '#176B56' },
-  input: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E0E9E4', borderRadius: 15, paddingHorizontal: 14, paddingVertical: 13, color: '#203A32', fontSize: 13 },
-  textArea: { minHeight: 104 },
-  hazardRow: { flexDirection: 'row', gap: 8 },
-  hazardChoice: { flex: 1, minHeight: 45, borderWidth: 1, borderColor: '#E0E9E4', borderRadius: 14, backgroundColor: '#FFFFFF', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
-  hazardDot: { width: 8, height: 8, borderRadius: 4 },
-  hazardChoiceText: { color: '#53645F', fontSize: 10, fontWeight: '800' },
-  photoActions: { flexDirection: 'row', gap: 9 },
-  photoButton: { flex: 1, borderWidth: 1, borderColor: '#D8E5DE', borderStyle: 'dashed', borderRadius: 15, minHeight: 70, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF' },
-  photoButtonIcon: { color: '#176B56', fontSize: 22, fontWeight: '800' },
-  photoButtonText: { color: '#53645F', fontSize: 11, fontWeight: '800', marginTop: 3 },
-  photoPreviewWrap: { height: 160, borderRadius: 17, overflow: 'hidden', backgroundColor: '#EAF1ED' },
-  photoPreview: { width: '100%', height: '100%' },
-  removePhoto: { position: 'absolute', right: 10, top: 10, borderRadius: 9, backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 10, paddingVertical: 7 },
-  removePhotoText: { color: '#FFFFFF', fontSize: 10, fontWeight: '800' },
-  locationCard: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E0E9E4', borderRadius: 17, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  locationIcon: { width: 38, height: 38, borderRadius: 13, backgroundColor: '#E8F4EF', alignItems: 'center', justifyContent: 'center' },
-  locationIconText: { color: '#176B56', fontSize: 20 },
-  locationCopy: { flex: 1 },
-  locationTitle: { color: '#304E44', fontSize: 11, fontWeight: '900' },
-  locationText: { color: '#7D8C86', fontSize: 10, lineHeight: 14, marginTop: 3 },
-  locationAction: { borderRadius: 10, backgroundColor: '#176B56', paddingHorizontal: 10, paddingVertical: 9 },
-  locationActionText: { color: '#FFFFFF', fontSize: 10, fontWeight: '900' },
-  errorText: { color: '#C3423F', fontSize: 10, lineHeight: 14, marginTop: 7 },
-  submitButton: { marginTop: 22, minHeight: 54, borderRadius: 17, backgroundColor: '#176B56', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 10 },
-  submitText: { color: '#FFFFFF', fontSize: 14, fontWeight: '900' },
-  submitArrow: { color: '#D5F2E8', fontSize: 20, fontWeight: '900' },
-  privacyNote: { color: '#8A9993', fontSize: 10, lineHeight: 15, textAlign: 'center', marginTop: 10 },
-  pressed: { opacity: 0.78 },
-  disabled: { opacity: 0.55 },
+  progress: {
+    backgroundColor: colors.mint,
+    borderRadius: 18,
+    padding: 16,
+    gap: 12,
+  },
+  progressTitle: { color: colors.green, fontSize: 13, fontWeight: '700' },
+  progressBar: {
+    height: 5,
+    flex: 1,
+    borderRadius: 3,
+    backgroundColor: '#C7DACD',
+  },
+  step: {
+    color: colors.green,
+    backgroundColor: colors.mint,
+    padding: 9,
+    borderRadius: 12,
+    fontSize: 12,
+    fontWeight: '800',
+    overflow: 'hidden',
+  },
+  selectedCategory: { color: colors.green, fontSize: 12 },
+  counter: {
+    color: colors.muted,
+    fontSize: 11,
+    textAlign: 'right',
+    marginTop: 5,
+  },
+  textarea: { minHeight: 120 },
+  invalid: { borderColor: colors.red },
+  photoPlaceholder: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 150,
+    backgroundColor: '#F5F8F1',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#D1DFCE',
+    borderStyle: 'dashed',
+    gap: 7,
+  },
+  photoSymbol: { color: colors.green, fontSize: 35 },
+  photoLabel: { color: colors.ink, fontSize: 14, fontWeight: '700' },
+  photo: {
+    width: '100%',
+    height: 210,
+    borderRadius: 16,
+    backgroundColor: colors.mint,
+  },
+  coordinate: {
+    backgroundColor: colors.mint,
+    borderRadius: 14,
+    padding: 14,
+    gap: 5,
+  },
+  coordinateTitle: { color: colors.green, fontSize: 14, fontWeight: '700' },
+  privacy: {
+    color: colors.muted,
+    textAlign: 'center',
+    fontSize: 12,
+    lineHeight: 19,
+    paddingHorizontal: 8,
+  },
 });

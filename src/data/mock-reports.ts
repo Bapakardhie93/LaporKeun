@@ -6,7 +6,8 @@ export const MOCK_REPORTS: InfrastructureReport[] = [
     id: 'sim-001',
     title: 'Lubang besar dekat persimpangan',
     category: 'Jalan berlubang',
-    description: 'Lubang memenuhi sebagian lajur dan berisiko untuk pengendara motor.',
+    description:
+      'Lubang memenuhi sebagian lajur dan berisiko untuk pengendara motor.',
     coordinate: { latitude: -6.9149, longitude: 107.6224 },
     hazard: 'Tinggi',
     status: 'Baru',
@@ -17,7 +18,8 @@ export const MOCK_REPORTS: InfrastructureReport[] = [
     id: 'sim-002',
     title: 'Genangan setelah hujan',
     category: 'Banjir',
-    description: 'Air setinggi mata kaki menutup jalur lambat di sekitar taman.',
+    description:
+      'Air setinggi mata kaki menutup jalur lambat di sekitar taman.',
     coordinate: { latitude: -6.9205, longitude: 107.6153 },
     hazard: 'Sedang',
     status: 'Dalam penanganan',
@@ -39,7 +41,8 @@ export const MOCK_REPORTS: InfrastructureReport[] = [
     id: 'sim-004',
     title: 'Lampu penerangan tidak menyala',
     category: 'Infrastruktur umum rusak',
-    description: 'Beberapa lampu jalan di trotoar tidak menyala pada malam hari.',
+    description:
+      'Beberapa lampu jalan di trotoar tidak menyala pada malam hari.',
     coordinate: { latitude: -6.9242, longitude: 107.6218 },
     hazard: 'Rendah',
     status: 'Dalam penanganan',
