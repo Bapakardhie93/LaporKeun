@@ -12,11 +12,17 @@ const ITEMS = [
     icon: '≡',
     label: 'Laporan saya',
   },
+  {
+    key: 'account',
+    href: '/account' as const,
+    icon: '◉',
+    label: 'Akun',
+  },
 ];
 export function AppBottomNav({
   active,
 }: {
-  active: 'map' | 'report' | 'mine';
+  active: 'map' | 'report' | 'mine' | 'account';
 }) {
   const insets = useSafeAreaInsets();
   return (
