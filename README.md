@@ -4,6 +4,16 @@ Aplikasi mobile untuk mencatat kondisi infrastruktur dan bencana di sekitar warg
 
 **Status: MVP lokal dengan akun Supabase.** Login, pendaftaran, sesi persisten, profil, dan logout sudah terhubung ke Supabase. Laporan dan foto masih disimpan di perangkat dan belum dikirim ke server atau petugas. Lima laporan contoh di Bandung diberi label simulasi dan dapat disembunyikan.
 
+## Progress Mingguan
+
+| Minggu | Fokus | Hasil utama | Status |
+|---|---|---|---|
+| 9 | Inisialisasi dan lokasi | Struktur Expo/React Native, Expo Router, peta native, fallback web, marker kategori, GPS foreground, permission handling, dan jarak Haversine. | Selesai |
+| 10 | Pelaporan dan UI | Form laporan bertahap, GPS/koordinat manual, foto persisten, draft, edit/hapus, repository lokal tervalidasi, pencarian/filter, UI responsif, dan CI GitHub Actions. | Selesai |
+| 11 | Riwayat, berbagi, dan akun | Riwayat terhubung ke peta, filter status, timeline penanganan lokal, berbagi laporan, login/daftar Supabase, sesi persisten, route guard, profil, dan logout. | Selesai |
+
+Detail kronologis dan hasil verifikasi tersedia di [catatan progress Minggu 9–11](docs/PROGRESS_2026-12-07.md).
+
 ## Menjalankan
 
 ```sh
