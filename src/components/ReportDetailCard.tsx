@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { Alert, Image, Share, StyleSheet, Text, View } from 'react-native';
 import { CATEGORY_STYLE, HAZARD_STYLE } from '@/constants/map';
 import { colors, ui } from '@/constants/theme';
 import { Button } from '@/components/Ui';
@@ -19,6 +19,23 @@ export function ReportDetailCard({
   onOpenMap?: () => void;
 }) {
   const hazard = HAZARD_STYLE[report.hazard];
+  const statuses = ['Baru', 'Dalam penanganan', 'Selesai'] as const;
+  const statusIndex = Math.max(0, statuses.indexOf(report.status));
+  const shareReport = async () => {
+    const message = [
+      `LaporKeun: ${report.title}`,
+      `${report.category} · Bahaya ${report.hazard}`,
+      report.description,
+      `Status: ${report.status}`,
+      `Lokasi: ${report.coordinate.latitude.toFixed(5)}, ${report.coordinate.longitude.toFixed(5)}`,
+      'Laporan ini dibuat melalui LaporKeun.',
+    ].join('\n');
+    try {
+      await Share.share({ message, title: report.title });
+    } catch {
+      Alert.alert('Belum dapat membagikan', 'Coba lagi sebentar.');
+    }
+  };
   return (
     <View style={styles.card}>
       {report.photoUri && !compact && (
@@ -80,6 +97,29 @@ export function ReportDetailCard({
               {report.coordinate.latitude.toFixed(5)},{' '}
               {report.coordinate.longitude.toFixed(5)}
             </Text>
+            <View style={styles.timeline}>
+              <Text style={styles.timelineTitle}>Alur penanganan</Text>
+              <View style={styles.timelineRow}>
+                {statuses.map((status, index) => (
+                  <View key={status} style={styles.timelineStep}>
+                    <View
+                      style={[
+                        styles.timelineDot,
+                        index <= statusIndex && styles.timelineDotActive,
+                      ]}
+                    />
+                    <Text
+                      style={[
+                        styles.timelineLabel,
+                        index <= statusIndex && styles.timelineLabelActive,
+                      ]}
+                    >
+                      {status}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            </View>
             {report.source === 'warga' && (
               <View style={styles.actions}>
                 {onOpenMap && (
@@ -103,7 +143,21 @@ export function ReportDetailCard({
                     }
                   />
                 </View>
+                <View style={styles.actionItem}>
+                  <Button
+                    title="Bagikan"
+                    variant="secondary"
+                    onPress={() => void shareReport()}
+                  />
+                </View>
               </View>
+            )}
+            {report.source === 'simulasi' && (
+              <Button
+                title="Bagikan laporan"
+                variant="secondary"
+                onPress={() => void shareReport()}
+              />
             )}
           </>
         )}
@@ -156,4 +210,21 @@ const styles = StyleSheet.create({
   metaText: { color: colors.green, fontSize: 12, fontWeight: '700' },
   actions: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
   actionItem: { flex: 1, minWidth: 140 },
+  timeline: {
+    backgroundColor: '#F5F8F2',
+    borderRadius: 16,
+    padding: 14,
+    gap: 12,
+  },
+  timelineTitle: { color: colors.ink, fontSize: 13, fontWeight: '800' },
+  timelineRow: { flexDirection: 'row', gap: 8 },
+  timelineStep: { flex: 1, gap: 6 },
+  timelineDot: {
+    height: 8,
+    borderRadius: 8,
+    backgroundColor: colors.line,
+  },
+  timelineDotActive: { backgroundColor: colors.green },
+  timelineLabel: { color: colors.muted, fontSize: 10, lineHeight: 14 },
+  timelineLabelActive: { color: colors.green, fontWeight: '800' },
 });

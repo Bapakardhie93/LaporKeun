@@ -14,7 +14,7 @@ import {
 } from '@/components/Ui';
 import { colors, ui } from '@/constants/theme';
 import { useReports } from '@/hooks/useReports';
-import { matchesSearch } from '@/utils/reports';
+import { matchesSearch, REPORT_STATUSES } from '@/utils/reports';
 
 export default function MyReportsScreen() {
   const {
@@ -28,12 +28,15 @@ export default function MyReportsScreen() {
   } = useReports();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('Semua');
+  const [statusFilter, setStatusFilter] = useState('Semua');
   const [deleting, setDeleting] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const filtered = localReports.filter(
     (r) =>
-      matchesSearch(r, query) && (filter === 'Semua' || r.hazard === 'Tinggi'),
+      matchesSearch(r, query) &&
+      (filter === 'Semua' || r.hazard === 'Tinggi') &&
+      (statusFilter === 'Semua' || r.status === statusFilter),
   );
   const confirmDelete = async () => {
     if (!deleting || busy) return;
@@ -133,6 +136,19 @@ export default function MyReportsScreen() {
                 />
               ))}
             </View>
+            <View style={styles.filterGroup}>
+              <Text style={styles.filterLabel}>Status laporan</Text>
+              <View style={ui.wrap}>
+                {['Semua', ...REPORT_STATUSES].map((item) => (
+                  <Chip
+                    key={item}
+                    label={item}
+                    selected={statusFilter === item}
+                    onPress={() => setStatusFilter(item)}
+                  />
+                ))}
+              </View>
+            </View>
             <View style={ui.between}>
               <Text style={ui.sectionTitle}>
                 {filtered.length} laporan tersimpan
@@ -171,6 +187,7 @@ export default function MyReportsScreen() {
                 if (localReports.length) {
                   setQuery('');
                   setFilter('Semua');
+                  setStatusFilter('Semua');
                 } else router.navigate('/report');
               }}
             />
@@ -233,6 +250,8 @@ const styles = StyleSheet.create({
   },
   add: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12 },
   addText: { color: colors.green, fontSize: 14, fontWeight: '800' },
+  filterGroup: { gap: 8 },
+  filterLabel: { color: colors.muted, fontSize: 12, fontWeight: '800' },
   delete: {
     minHeight: 44,
     justifyContent: 'center',

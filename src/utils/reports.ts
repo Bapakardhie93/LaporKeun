@@ -9,6 +9,7 @@ export const CATEGORIES = [
   'Infrastruktur umum rusak',
 ] as const;
 export const HAZARDS = ['Rendah', 'Sedang', 'Tinggi'] as const;
+export const REPORT_STATUSES = ['Baru', 'Dalam penanganan', 'Selesai'] as const;
 export const EMPTY_DRAFT: ReportDraft = {
   title: '',
   description: '',
@@ -52,7 +53,7 @@ export function isReport(value: unknown): value is InfrastructureReport {
     value.description.trim().length > 0 &&
     record.source === 'warga' &&
     typeof record.reportedAt === 'string' &&
-    ['Baru', 'Dalam penanganan', 'Selesai'].includes(String(record.status))
+    REPORT_STATUSES.includes(record.status as (typeof REPORT_STATUSES)[number])
   );
 }
 export function formatReportDate(value: string): string {
