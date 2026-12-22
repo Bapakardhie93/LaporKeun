@@ -14,6 +14,15 @@ Aplikasi mobile untuk mencatat kondisi infrastruktur dan bencana di sekitar warg
 
 Detail kronologis dan hasil verifikasi tersedia di [catatan progress Minggu 9–11](docs/PROGRESS_2026-12-07.md).
 
+## Progress Milestone
+
+| Milestone | Fokus | Progress utama | Status |
+|---|---|---|---|
+| 4 | Production readiness & operational platform | Retry sync, Supabase Realtime, dashboard petugas, push notification, preferensi notifikasi, migrasi database, dan Edge Function webhook. | Selesai |
+| 5 | Refactoring, profiling & memory-leak audit | Error boundary, fallback dan skeleton UI, cleanup listener/channel/GPS/timer, React memoization, optimasi FlatList, serta React Profiler 16 ms. | Selesai |
+
+Detail lengkap tersedia di [catatan progress Milestone 4–5](docs/PROGRESS_MILESTONE_4_5.md).
+
 ## Menjalankan
 
 ```sh
