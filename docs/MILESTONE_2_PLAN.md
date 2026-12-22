@@ -1,10 +1,12 @@
-# LaporKeun — Rencana Milestone 2
+# LaporKeun — Milestone 2
+
+> Status implementasi: fondasi aplikasi dan antrean sinkronisasi sudah tersedia. Migrasi Supabase perlu dijalankan pada project backend sebelum upload nyata digunakan. Lihat [catatan implementasi](MILESTONE_2_IMPLEMENTATION.md).
 
 ## Tema
 
 **Offline-First Architecture & Secure Storage Integration**
 
-Pembaruan 7 Desember 2026: fondasi lokal sudah diimplementasikan—store bersama, draft eksplisit, foto permanen dengan `expo-file-system`, validasi, migrasi, serta penanganan kegagalan simpan. SecureStore, autentikasi, backend, antrean upload, dan sinkronisasi di bawah ini masih merupakan rencana. Lihat [audit lokal](LOCAL_AUDIT_2026-12-07.md) untuk bukti pengujian.
+Pembaruan 14 Desember 2026: SecureStore, antrean upload, status sinkronisasi, retry, deteksi koneksi, dan integrasi Supabase sudah diimplementasikan. Skema tabel, RLS, dan bucket privat tersedia di `supabase/migrations/20261214_milestone2.sql`.
 
 ## Tujuan
 
@@ -49,7 +51,7 @@ Jika gagal, laporan tetap terlihat di **Laporan saya** dan dapat dicoba ulang.
 - Validasi tipe dan ukuran file.
 - Salin foto ke direktori aplikasi sebelum menyimpan draft.
 - Beri nama file berdasarkan `localId` dan indeks foto.
-- Hapus file setelah upload berhasil dan server mengonfirmasi.
+- Pertahankan cache lokal setelah upload berhasil agar laporan tetap dapat dilihat offline. Hapus file ketika laporan atau referensi foto sudah dihapus.
 - Jangan menyimpan kredensial atau token di URI maupun metadata foto.
 
 ### 4. Permission matrix
@@ -64,14 +66,14 @@ Jika gagal, laporan tetap terlihat di **Laporan saya** dan dapat dicoba ulang.
 
 ### 5. Tahap implementasi
 
-1. Tambahkan `expo-secure-store` dan `expo-file-system` dengan `npx expo install` versi SDK 58.
-2. Tambahkan config plugin dan permission message yang diperlukan.
-3. Buat abstraction `secureSession.ts` agar UI tidak mengakses SecureStore langsung.
-4. Buat `reportDraftStore.ts` untuk metadata dan status antrean.
-5. Buat `reportFileStore.ts` untuk copy, validasi, dan hapus foto.
-6. Tambahkan indikator offline, pending, failed, dan retry.
-7. Tambahkan idempotency key saat integrasi backend.
-8. Uji restart aplikasi, izin ditolak, jaringan putus saat upload, retry, dan duplikasi submit.
+1. ✅ Tambahkan `expo-secure-store` dan `expo-file-system` dengan versi SDK 58.
+2. ✅ Tambahkan config plugin SecureStore.
+3. ✅ Buat adapter sesi SecureStore dengan pemecahan payload untuk batas Keychain.
+4. ✅ Tambahkan metadata status sinkronisasi pada repository lokal.
+5. ✅ Simpan foto di direktori privat aplikasi dan pertahankan sampai server mengonfirmasi.
+6. ✅ Tambahkan indikator offline, pending, failed, uploading, synced, dan retry.
+7. ✅ Tambahkan `client_id` sebagai idempotency key pada upsert Supabase.
+8. ✅ Uji restart, kegagalan storage, retry repository, dan pencegahan duplikasi lokal. Uji upload nyata membutuhkan migrasi backend dan akun Supabase.
 
 ## Risiko dan keputusan
 
@@ -82,9 +84,9 @@ Jika gagal, laporan tetap terlihat di **Laporan saya** dan dapat dicoba ulang.
 
 ## Kriteria selesai
 
-- Draft laporan tetap ada setelah aplikasi ditutup dan dibuka kembali.
-- Foto tidak hilang sebelum upload berhasil.
-- Token tidak disimpan di Async Storage biasa.
-- Laporan gagal memiliki pesan error dan tombol retry.
-- Upload ulang tidak membuat record server duplikat.
-- Pengujian Android/iOS dan web fallback terdokumentasi terpisah.
+- ✅ Draft laporan tetap ada setelah aplikasi ditutup dan dibuka kembali.
+- ✅ Foto tidak hilang sebelum upload berhasil.
+- ✅ Token native tidak disimpan di AsyncStorage, melainkan SecureStore.
+- ✅ Laporan gagal memiliki pesan error dan tombol retry.
+- ✅ Upload ulang memakai `client_id` unik sehingga tidak membuat record server duplikat.
+- 🟡 Pengujian Android/iOS upload nyata menunggu migrasi Supabase dan akun backend. Bundle iOS, Android, dan web sudah berhasil dibuat.

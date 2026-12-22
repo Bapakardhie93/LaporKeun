@@ -2,7 +2,7 @@
 
 Aplikasi mobile untuk mencatat kondisi infrastruktur dan bencana di sekitar warga. Dibangun dengan Expo SDK 58, React Native, TypeScript, dan Expo Router.
 
-**Status: MVP lokal dengan akun Supabase.** Login, pendaftaran, sesi persisten, profil, dan logout sudah terhubung ke Supabase. Laporan dan foto masih disimpan di perangkat dan belum dikirim ke server atau petugas. Lima laporan contoh di Bandung diberi label simulasi dan dapat disembunyikan.
+**Status: MVP offline-first dengan sinkronisasi Supabase.** Login, pendaftaran, sesi persisten, profil, dan logout sudah terhubung ke Supabase. Laporan dan foto disimpan aman di perangkat saat offline, lalu dikirim otomatis ketika koneksi tersedia. Lima laporan contoh di Bandung diberi label simulasi dan dapat disembunyikan.
 
 ## Progress Mingguan
 
@@ -31,7 +31,9 @@ Gunakan runtime Android/iOS yang kompatibel dengan SDK 58. Karena ada dependency
 - **Laporkan:** kategori, judul, deskripsi, tingkat bahaya, kamera/galeri, koordinat GPS atau input manual. Form memiliki validasi inline, indikator penyimpanan, dan pesan kegagalan yang bisa ditindaklanjuti.
 - **Draft:** satu draft lokal per perangkat, disimpan secara eksplisit melalui tombol **Simpan sebagai draft**. Draft dapat dilanjutkan setelah aplikasi dibuka ulang atau dihapus dengan konfirmasi. Belum ada autosave.
 - **Laporan saya:** pencarian, filter bahaya tinggi, edit laporan, dan hapus dengan konfirmasi.
-- **Akun:** login email/password, pendaftaran akun, konfirmasi email Supabase, edit nama profil, sesi persisten, dan logout.
+- **Akun:** login email/password, pendaftaran akun, konfirmasi email Supabase, reset password melalui deep link, edit nama profil, sesi persisten, dan logout.
+- **Sinkronisasi:** antrean `pending`, `uploading`, `synced`, dan `failed`, retry otomatis saat online, retry manual, serta idempotency key agar pengiriman ulang tidak menggandakan record.
+- **Petugas:** akses berbasis role melalui Supabase, dashboard operasional, filter laporan, perubahan status, dan riwayat status untuk audit.
 - **Foto:** maksimal 5 MB. Native menyalin foto ke direktori dokumen privat aplikasi; web menyimpan data URL bersama laporan sehingga tidak bergantung pada blob URL sementara. Kuota browser tetap berlaku dan kegagalan ditampilkan.
 - **UI:** tema hijau, komponen tombol/kartu yang konsisten, navigasi bawah dengan safe-area, daftar tervirtualisasi, serta layout yang dapat digulir pada layar kecil.
 
@@ -39,7 +41,9 @@ Gunakan runtime Android/iOS yang kompatibel dengan SDK 58. Karena ada dependency
 
 `src/stores/reportRepository.ts` menyediakan satu sumber data bersama dan antrean penulisan untuk seluruh layar. Laporan baru tampil sebagai tersimpan hanya setelah penulisan berhasil. Gagal menyimpan mempertahankan isian form; gagal membaca tidak dianggap sebagai daftar kosong.
 
-Key `@laporkeun/reports/v2` memuat laporan dan draft. Saat key ini belum ada, laporan versi pertama dimuat dari `@laporkeun/reports/v1`. Data lama tidak dihapus atau diubah. JSON rusak, koordinat invalid, kategori/status tidak dikenal, atau ID duplikat memblokir mutasi agar data asli tidak tertimpa. Pemulihan data rusak masih memerlukan pemeriksaan teknis; tombol retry digunakan untuk kegagalan baca sementara.
+Key `@laporkeun/reports/v2` memuat laporan, draft, dan metadata antrean. Saat key ini belum ada, laporan versi pertama dimuat dari `@laporkeun/reports/v1`. Data lama tidak dihapus atau diubah. JSON rusak, koordinat invalid, kategori/status tidak dikenal, atau ID duplikat memblokir mutasi agar data asli tidak tertimpa. Pemulihan data rusak masih memerlukan pemeriksaan teknis; tombol retry digunakan untuk kegagalan baca sementara.
+
+Sesi autentikasi native disimpan melalui SecureStore dengan pemecahan payload untuk menghindari batas ukuran Keychain. Web memakai localStorage karena SecureStore hanya tersedia pada native. Foto native disalin ke direktori dokumen privat, sedangkan foto web disimpan sebagai data URL. Foto lokal tetap menjadi cache setelah upload berhasil agar laporan tetap dapat dilihat saat offline. Jika cache hilang, signed URL dari Storage digunakan sebagai fallback.
 
 Foto yang baru disalin dibersihkan jika metadata gagal disimpan. Foto lama hanya dihapus setelah perubahan tersimpan dan tidak lagi direferensikan laporan/draft. Pembersihan file bersifat best-effort; kegagalan penghapusan file tidak membatalkan laporan yang sudah tersimpan.
 
@@ -59,11 +63,16 @@ Interval perpindahan adaptif: 20 m / 30 m untuk posisi presisi pada iOS / Androi
 - `src/hooks/` — pembacaan store bersama dan lifecycle lokasi.
 - `src/stores/reportRepository.ts` — validasi, migrasi, transaksi lokal, draft, dan notifikasi perubahan.
 - `src/services/reportPhotos.*` — pengelolaan foto native/web.
+- `src/services/reportSync.*` — upload idempotent, status antrean, retry, dan sinkronisasi saat online.
 - `src/services/supabase.ts` — client Supabase dengan storage sesi aman untuk native dan static web rendering.
 - `src/hooks/useAuth.tsx` — lifecycle sesi, login, pendaftaran, profil, dan logout.
 - `src/utils/` — pencarian, tanggal, validasi, jarak, dan interval lokasi.
 - `tests/reports.test.cjs` — pengujian regresi domain dan kegagalan penyimpanan.
 - `docs/LOCAL_AUDIT_2026-12-07.md` — hasil audit dan batasan verifikasi.
+- `docs/MILESTONE_2_IMPLEMENTATION.md` — alur offline-first dan kebutuhan backend.
+- `docs/MILESTONE_3_IMPLEMENTATION.md` — kesiapan produksi akun, deep link, dashboard, dan EAS.
+- `docs/MILESTONE_4_IMPLEMENTATION.md` — realtime, push notification, retry hardening, dan aktivasi operasional.
+- `docs/MILESTONE_5_IMPLEMENTATION.md` — refactoring arsitektur, cleanup lifecycle, skeleton UI, dan profiling 16 ms.
 
 ## Pemeriksaan
 
@@ -76,11 +85,13 @@ npm audit
 
 CI GitHub menjalankan lint, typecheck, test, dan export web. Audit dependency masih memiliki temuan moderate pada rantai `minimatch` → `@expo/fingerprint` → `expo`; jangan menggunakan `npm audit fix --force` yang menawarkan downgrade Expo lintas SDK.
 
-## Tahap berikutnya
+## Milestone 4–5 dan tahap berikutnya
 
-1. Uji lapangan Android/iOS: GPS perkiraan, izin permanen ditolak, kamera fisik, restart, dan penyimpanan penuh.
-2. Hubungkan laporan lokal ke tabel Supabase dengan RLS berbasis `auth.uid()`, upload foto, antrean sinkronisasi idempotent, dan status penanganan petugas.
-3. Tambahkan reset password/deep link dan verifikasi email di environment produksi.
-4. Konfigurasi identitas aplikasi, key Google Maps yang dibatasi, dan profil EAS sebelum distribusi mandiri.
+Catatan gabungan progress tersedia di [Milestone 4–5](docs/PROGRESS_MILESTONE_4_5.md). Detail implementasi tersedia di [Milestone 4](docs/MILESTONE_4_IMPLEMENTATION.md) dan [Milestone 5](docs/MILESTONE_5_IMPLEMENTATION.md).
+
+1. Jalankan migrasi Milestone 2 dan `supabase/migrations/20261221_milestone4.sql`, lalu deploy Edge Function webhook.
+2. Jalankan `eas init` dan profile preview untuk menguji push pada perangkat Android/iOS fisik.
+3. Lakukan profiling native pada dataset besar dan tetapkan kebutuhan clustering serta kebijakan radius produksi.
+4. Tambahkan pengujian integrasi Supabase, E2E device, monitoring, dan checklist store.
 
 Dokumen Milestone 1 merupakan catatan tahap awal. Lihat audit terbaru untuk perubahan UI dan fitur setelah milestone tersebut.

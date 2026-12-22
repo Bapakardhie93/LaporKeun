@@ -73,7 +73,7 @@ export default function ReportMapSurface({
             key={report.id}
             report={report}
             selected={report.id === selectedId}
-            onPress={() => onSelectReport(report.id)}
+            onSelectReport={onSelectReport}
           />
         ))}
         {userCoordinate && (

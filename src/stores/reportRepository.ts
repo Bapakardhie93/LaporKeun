@@ -1,5 +1,10 @@
-import type { InfrastructureReport, ReportDraft } from '../types/report';
-import { isDraft, isReport } from '../utils/reports';
+import type {
+  InfrastructureReport,
+  ReportDraft,
+  ReportStatus,
+  ReportSync,
+} from '../types/report';
+import { createPendingSync, isDraft, isReport } from '../utils/reports';
 
 export const STORAGE_KEY = '@laporkeun/reports/v2';
 export const LEGACY_KEY = '@laporkeun/reports/v1';
@@ -149,8 +154,19 @@ export function createReportRepository(storage: Storage, photos: Photos) {
       return mutate((data) => {
         if (editing && !data.reports.some((r) => r.id === report.id))
           throw new Error('Laporan sudah dihapus.');
+        const previous = data.reports.find((r) => r.id === report.id);
+        const nextReport: InfrastructureReport = {
+          ...report,
+          sync:
+            report.source === 'warga'
+              ? createPendingSync(report.id, previous?.sync ?? report.sync)
+              : undefined,
+        };
         return {
-          reports: [report, ...data.reports.filter((r) => r.id !== report.id)],
+          reports: [
+            nextReport,
+            ...data.reports.filter((r) => r.id !== report.id),
+          ],
           draft: consumeDraft ? null : data.draft,
         };
       }, report.photoUri);
@@ -168,5 +184,66 @@ export function createReportRepository(storage: Storage, photos: Photos) {
         reports: data.reports.filter((r) => r.id !== id),
       })),
     discardDraft: () => mutate((data) => ({ ...data, draft: null })),
+    applyRemoteStatuses: (
+      updates: { id: string; status: ReportStatus }[],
+    ) =>
+      mutate((data) => {
+        const statuses = new Map(updates.map((update) => [update.id, update.status]));
+        return {
+          ...data,
+          reports: data.reports.map((item) => {
+            const status = statuses.get(item.id);
+            return status ? { ...item, status } : item;
+          }),
+        };
+      }),
+    updateSync: (id: string, patch: Partial<ReportSync>) =>
+      mutate((data) => {
+        const report = data.reports.find((item) => item.id === id);
+        if (!report) throw new Error('Laporan tidak ditemukan.');
+        const current = report.sync ?? createPendingSync(id);
+        return {
+          ...data,
+          reports: data.reports.map((item) =>
+            item.id === id
+              ? {
+                  ...item,
+                  sync: {
+                    ...current,
+                    ...patch,
+                    updatedAt: new Date().toISOString(),
+                  },
+                }
+              : item,
+          ),
+        };
+      }),
+    completeSync: (
+      id: string,
+      result: Pick<ReportSync, 'serverId'> &
+        Partial<Pick<ReportSync, 'remotePhotoPath'>>,
+    ) =>
+      mutate((data) => {
+        const report = data.reports.find((item) => item.id === id);
+        if (!report) throw new Error('Laporan tidak ditemukan.');
+        const current = report.sync ?? createPendingSync(id);
+        return {
+          ...data,
+          reports: data.reports.map((item) =>
+            item.id === id
+              ? {
+                  ...item,
+                  sync: {
+                    ...current,
+                    ...result,
+                    status: 'synced' as const,
+                    lastError: undefined,
+                    updatedAt: new Date().toISOString(),
+                  },
+                }
+              : item,
+          ),
+        };
+      }),
   };
 }

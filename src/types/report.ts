@@ -13,6 +13,25 @@ export type ReportCategory =
 export type HazardLevel = 'Rendah' | 'Sedang' | 'Tinggi';
 export type ReportStatus = 'Baru' | 'Dalam penanganan' | 'Selesai';
 export type ReportSource = 'simulasi' | 'warga';
+export type SyncStatus = 'pending' | 'uploading' | 'synced' | 'failed';
+
+export type ReportSync = {
+  status: SyncStatus;
+  idempotencyKey: string;
+  retryCount: number;
+  serverId?: string;
+  remotePhotoPath?: string;
+  lastError?: string;
+  nextRetryAt?: string;
+  updatedAt: string;
+};
+
+export type ReportStatusEvent = {
+  clientId: string;
+  status: ReportStatus;
+  changedAt: string;
+  changedBy?: string;
+};
 
 export type InfrastructureReport = {
   id: string;
@@ -25,6 +44,7 @@ export type InfrastructureReport = {
   reportedAt: string;
   source?: ReportSource;
   photoUri?: string;
+  sync?: ReportSync;
 };
 
 export type ReportDraft = {

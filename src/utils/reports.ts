@@ -1,4 +1,8 @@
-import type { InfrastructureReport, ReportDraft } from '../types/report';
+import type {
+  InfrastructureReport,
+  ReportDraft,
+  ReportSync,
+} from '../types/report';
 import { isValidCoordinate } from './distance';
 
 export const CATEGORIES = [
@@ -53,8 +57,41 @@ export function isReport(value: unknown): value is InfrastructureReport {
     value.description.trim().length > 0 &&
     record.source === 'warga' &&
     typeof record.reportedAt === 'string' &&
-    REPORT_STATUSES.includes(record.status as (typeof REPORT_STATUSES)[number])
+    REPORT_STATUSES.includes(record.status as (typeof REPORT_STATUSES)[number]) &&
+    (record.sync === undefined || isReportSync(record.sync))
   );
+}
+
+export function isReportSync(value: unknown): value is ReportSync {
+  if (!isObject(value)) return false;
+  const record = value;
+  return (
+    ['pending', 'uploading', 'synced', 'failed'].includes(String(record.status)) &&
+    typeof record.idempotencyKey === 'string' &&
+    record.idempotencyKey.length > 0 &&
+    Number.isInteger(record.retryCount) &&
+    Number(record.retryCount) >= 0 &&
+    typeof record.updatedAt === 'string' &&
+    (record.serverId === undefined || typeof record.serverId === 'string') &&
+    (record.remotePhotoPath === undefined || typeof record.remotePhotoPath === 'string') &&
+    (record.lastError === undefined || typeof record.lastError === 'string')
+    && (record.nextRetryAt === undefined || typeof record.nextRetryAt === 'string')
+  );
+}
+
+export function createPendingSync(
+  id: string,
+  previous?: ReportSync,
+): ReportSync {
+  return {
+    status: 'pending',
+    idempotencyKey: previous?.idempotencyKey ?? id,
+    retryCount: previous?.retryCount ?? 0,
+    serverId: previous?.serverId,
+    remotePhotoPath: previous?.remotePhotoPath,
+    nextRetryAt: undefined,
+    updatedAt: new Date().toISOString(),
+  };
 }
 export function formatReportDate(value: string): string {
   if (value.startsWith('Simulasi')) return 'Data contoh';

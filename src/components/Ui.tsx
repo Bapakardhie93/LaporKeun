@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { memo, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { colors, ui } from '@/constants/theme';
 
-export function Button({
+export const Button = memo(function Button({
   title,
   onPress,
   variant = 'primary',
@@ -59,8 +59,8 @@ export function Button({
       </Text>
     </Pressable>
   );
-}
-export function Chip({
+});
+export const Chip = memo(function Chip({
   label,
   selected,
   onPress,
@@ -85,7 +85,7 @@ export function Chip({
       </Text>
     </Pressable>
   );
-}
+});
 export function Notice({
   children,
   error = false,
@@ -130,6 +130,19 @@ export function EmptyState({
       <Text style={[ui.sectionTitle, { textAlign: 'center' }]}>{title}</Text>
       <Text style={[ui.subtitle, { textAlign: 'center' }]}>{description}</Text>
       {action && onAction && <Button title={action} onPress={onAction} />}
+    </View>
+  );
+}
+export function ScreenSkeleton({ rows = 5 }: { rows?: number }) {
+  return (
+    <View accessibilityLabel="Memuat konten" style={styles.skeletonList}>
+      {Array.from({ length: rows }, (_, index) => (
+        <View key={index} style={styles.skeletonCard}>
+          <View style={styles.skeletonLineShort} />
+          <View style={styles.skeletonLine} />
+          <View style={styles.skeletonLineLong} />
+        </View>
+      ))}
     </View>
   );
 }
@@ -306,5 +319,32 @@ const styles = StyleSheet.create({
     maxWidth: 440,
     width: '100%',
     alignSelf: 'center',
+  },
+  skeletonList: { gap: 12, paddingTop: 8 },
+  skeletonCard: {
+    gap: 10,
+    padding: 18,
+    borderRadius: 20,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
+  skeletonLineShort: {
+    width: '32%',
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: colors.mint,
+  },
+  skeletonLine: {
+    width: '74%',
+    height: 16,
+    borderRadius: 7,
+    backgroundColor: colors.mint,
+  },
+  skeletonLineLong: {
+    width: '92%',
+    height: 11,
+    borderRadius: 6,
+    backgroundColor: colors.mint,
   },
 });

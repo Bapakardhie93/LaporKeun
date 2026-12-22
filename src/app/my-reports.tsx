@@ -10,6 +10,7 @@ import {
   ConfirmDialog,
   EmptyState,
   Notice,
+  ScreenSkeleton,
   SearchField,
 } from '@/components/Ui';
 import { colors, ui } from '@/constants/theme';
@@ -25,6 +26,8 @@ export default function MyReportsScreen() {
     retry,
     removeReport,
     discardDraft,
+    syncNow,
+    online,
   } = useReports();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('Semua');
@@ -32,6 +35,19 @@ export default function MyReportsScreen() {
   const [deleting, setDeleting] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const pendingCount = localReports.filter(
+    (report) => report.sync?.status !== 'synced',
+  ).length;
+  const runSync = async () => {
+    if (syncing) return;
+    setSyncing(true);
+    try {
+      await syncNow(true);
+    } finally {
+      setSyncing(false);
+    }
+  };
   const filtered = localReports.filter(
     (r) =>
       matchesSearch(r, query) &&
@@ -62,6 +78,10 @@ export default function MyReportsScreen() {
         keyExtractor={(r) => r.id}
         contentContainerStyle={ui.container}
         keyboardShouldPersistTaps="handled"
+        initialNumToRender={5}
+        maxToRenderPerBatch={5}
+        windowSize={7}
+        removeClippedSubviews
         ListHeaderComponent={
           <View style={styles.sections}>
             <View>
@@ -87,10 +107,24 @@ export default function MyReportsScreen() {
                 <Text style={styles.statLabel}>Draft</Text>
               </View>
             </View>
-            <Notice>
-              Laporan di perangkat ini belum dikirim ke petugas. Status
-              penanganan belum terhubung.
+            <Notice
+              action={pendingCount && online ? 'Kirim sekarang' : undefined}
+              onAction={pendingCount && online ? () => void runSync() : undefined}
+            >
+              {pendingCount
+                ? online
+                  ? `${pendingCount} laporan menunggu sinkronisasi. Pengiriman akan berjalan otomatis.`
+                  : `${pendingCount} laporan tersimpan aman di perangkat. Menunggu koneksi internet.`
+                : 'Semua laporan sudah tersinkron ke server.'}
             </Notice>
+            {localReports.some((report) => report.sync?.status === 'failed') && (
+              <Button
+                title="Coba kirim ulang laporan gagal"
+                variant="secondary"
+                loading={syncing}
+                onPress={() => void runSync()}
+              />
+            )}
             {error && (
               <Notice
                 error
@@ -165,9 +199,11 @@ export default function MyReportsScreen() {
         }
         ListEmptyComponent={
           !hydrated ? (
-            <Notice>
-              {error ? 'Laporan belum dapat ditampilkan.' : 'Memuat laporan…'}
-            </Notice>
+            error ? (
+              <Notice error>Laporan belum dapat ditampilkan.</Notice>
+            ) : (
+              <ScreenSkeleton rows={3} />
+            )
           ) : (
             <EmptyState
               title={

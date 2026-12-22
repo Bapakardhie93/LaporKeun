@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { memo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '@/constants/theme';
@@ -19,7 +20,7 @@ const ITEMS = [
     label: 'Akun',
   },
 ];
-export function AppBottomNav({
+export const AppBottomNav = memo(function AppBottomNav({
   active,
 }: {
   active: 'map' | 'report' | 'mine' | 'account';
@@ -65,7 +66,7 @@ export function AppBottomNav({
       </View>
     </View>
   );
-}
+});
 const styles = StyleSheet.create({
   shell: {
     backgroundColor: '#FFFFFF',

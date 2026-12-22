@@ -1,3 +1,4 @@
+import { memo, useCallback } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Marker } from 'react-native-maps';
 
@@ -7,11 +8,19 @@ import type { InfrastructureReport } from '@/types/report';
 type Props = {
   report: InfrastructureReport;
   selected: boolean;
-  onPress: () => void;
+  onSelectReport: (id: string) => void;
 };
 
-export function ReportMarker({ report, selected, onPress }: Props) {
+export const ReportMarker = memo(function ReportMarker({
+  report,
+  selected,
+  onSelectReport,
+}: Props) {
   const tone = HAZARD_STYLE[report.hazard].color;
+  const onPress = useCallback(
+    () => onSelectReport(report.id),
+    [onSelectReport, report.id],
+  );
   return (
     <Marker
       key={`${report.id}-${selected ? 'selected' : 'normal'}`}
@@ -36,7 +45,7 @@ export function ReportMarker({ report, selected, onPress }: Props) {
       </View>
     </Marker>
   );
-}
+});
 
 const styles = StyleSheet.create({
   pin: {

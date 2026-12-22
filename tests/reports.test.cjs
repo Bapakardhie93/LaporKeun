@@ -209,6 +209,28 @@ test('failed photo persistence never publishes or writes a report', async () => 
   assert.equal(f.memory.has(STORAGE_KEY), false);
 });
 
+test('new reports enter the durable sync queue and complete only after confirmation', async () => {
+  const f = fixture();
+  await f.repo.saveReport(report('queued', { photoUri: 'file:cache/a.jpg' }));
+  const queued = f.repo.getSnapshot().reports[0];
+  assert.equal(queued.sync.status, 'pending');
+  assert.equal(queued.sync.idempotencyKey, 'queued');
+  await f.repo.updateSync('queued', {
+    status: 'uploading',
+    retryCount: 1,
+  });
+  assert.equal(f.repo.getSnapshot().reports[0].sync.status, 'uploading');
+  await f.repo.completeSync('queued', {
+    serverId: 'server-1',
+    remotePhotoPath: 'user/queued.jpg',
+  });
+  const synced = f.repo.getSnapshot().reports[0];
+  assert.equal(synced.sync.status, 'synced');
+  assert.equal(synced.sync.serverId, 'server-1');
+  assert.equal(synced.photoUri, 'file:owned/a.jpg');
+  assert.deepEqual(f.removed, []);
+});
+
 test('validation rejects missing fields and unsupported image URI schemes', () => {
   assert.equal(isReport(report()), true);
   for (const extra of [

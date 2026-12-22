@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
   FlatList,
   Platform,
@@ -14,11 +14,19 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AppBottomNav } from '@/components/AppBottomNav';
 import ReportMapSurface from '@/components/ReportMapSurface';
 import { ReportDetailCard } from '@/components/ReportDetailCard';
-import { Button, Chip, EmptyState, Notice, SearchField } from '@/components/Ui';
+import {
+  Button,
+  Chip,
+  EmptyState,
+  Notice,
+  ScreenSkeleton,
+  SearchField,
+} from '@/components/Ui';
 import { colors, ui } from '@/constants/theme';
 import { CATEGORY_STYLE } from '@/constants/map';
 import { useLocationTracking } from '@/hooks/useLocationTracking';
 import { useReports } from '@/hooks/useReports';
+import { useAuth } from '@/hooks/useAuth';
 import { CATEGORIES, matchesSearch } from '@/utils/reports';
 import { haversineDistanceMeters } from '@/utils/distance';
 import type { ReportCategory } from '@/types/report';
@@ -35,23 +43,34 @@ export default function MapScreen() {
   );
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [centerRequest, setCenterRequest] = useState(0);
-  const { reports, localReports, error, retry, hydrated } = useReports();
+  const { reports, localReports, error, retry, hydrated, online } = useReports();
+  const { user } = useAuth();
   const location = useLocationTracking();
-  const visible = reports.filter(
-    (r) =>
-      (demo || r.source === 'warga') &&
-      (category === 'Semua' || r.category === category) &&
-      (!highOnly || r.hazard === 'Tinggi') &&
-      matchesSearch(r, query),
-  );
-  if (nearest && location.coordinate) {
-    const origin = location.coordinate;
-    visible.sort(
-      (a, b) =>
-        haversineDistanceMeters(origin, a.coordinate) -
-        haversineDistanceMeters(origin, b.coordinate),
+  const firstName = String(
+    user?.user_metadata.full_name ?? user?.email?.split('@')[0] ?? 'Warga',
+  ).split(' ')[0];
+  const highRiskCount = localReports.filter((report) => report.hazard === 'Tinggi').length;
+  const pendingCount = localReports.filter(
+    (report) => report.sync?.status !== 'synced',
+  ).length;
+  const visible = useMemo(() => {
+    const filtered = reports.filter(
+      (r) =>
+        (demo || r.source === 'warga') &&
+        (category === 'Semua' || r.category === category) &&
+        (!highOnly || r.hazard === 'Tinggi') &&
+        matchesSearch(r, query),
     );
-  }
+    if (nearest && location.coordinate) {
+      const origin = location.coordinate;
+      filtered.sort(
+        (a, b) =>
+          haversineDistanceMeters(origin, a.coordinate) -
+          haversineDistanceMeters(origin, b.coordinate),
+      );
+    }
+    return filtered;
+  }, [category, demo, highOnly, location.coordinate, nearest, query, reports]);
   const paramSelectedId =
     typeof params.report === 'string' &&
     reports.some((report) => report.id === params.report)
@@ -64,17 +83,17 @@ export default function MapScreen() {
     : mode;
   const selected =
     visible.find((r) => r.id === (paramSelectedId ?? selectedId)) ?? visible[0];
-  const reset = () => {
+  const reset = useCallback(() => {
     setQuery('');
     setCategory('Semua');
     setHighOnly(false);
-  };
-  const locate = () => {
+  }, []);
+  const locate = useCallback(() => {
     if (location.permission === 'denied' && !location.canAskAgain)
       void location.openLocationSettings();
     else if (!location.tracking) void location.startTracking();
     else setCenterRequest((n) => n + 1);
-  };
+  }, [location]);
   return (
     <SafeAreaView style={ui.screen} edges={['top', 'left', 'right']}>
       <FlatList
@@ -82,23 +101,36 @@ export default function MapScreen() {
         keyExtractor={(r) => r.id}
         contentContainerStyle={ui.container}
         keyboardShouldPersistTaps="handled"
+        initialNumToRender={6}
+        maxToRenderPerBatch={6}
+        windowSize={7}
+        removeClippedSubviews={Platform.OS !== 'web'}
         ListHeaderComponent={
           <View style={styles.sections}>
-            <View style={ui.between}>
-              <View style={ui.row}>
-                <View style={styles.brandMark}>
-                  <Text style={styles.brandLetter}>L</Text>
-                </View>
-                <View>
-                  <Text style={styles.brand}>LaporKeun</Text>
-                  <Text style={styles.brandCaption}>
-                    DARI WARGA, UNTUK KOTA
-                  </Text>
-                </View>
+            <View style={styles.dashboardHeader}>
+              <View style={styles.dashboardCopy}>
+                <Text style={ui.eyebrow}>LAPORKEUN · DASHBOARD WARGA</Text>
+                <Text style={styles.greeting}>Halo, {firstName}</Text>
+                <Text style={styles.greetingCaption}>
+                  Pantau kondisi sekitar dan bantu kota bergerak.
+                </Text>
               </View>
-              <View style={styles.localBadge}>
-                <Text style={styles.localText}>● Lokal</Text>
-              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Buka akun"
+                onPress={() => router.navigate('/account')}
+                style={styles.profileBubble}
+              >
+                <Text style={styles.profileBubbleText}>
+                  {firstName.slice(0, 1).toUpperCase()}
+                </Text>
+              </Pressable>
+            </View>
+            <View style={styles.connectionRow}>
+              <View style={[styles.connectionDot, !online && styles.connectionDotOffline]} />
+              <Text style={styles.connectionText}>
+                {online ? 'Tersambung · sinkronisasi aktif' : 'Mode offline · laporan tetap tersimpan'}
+              </Text>
             </View>
             {activeMode === 'list' && (
               <View style={styles.hero}>
@@ -127,10 +159,24 @@ export default function MapScreen() {
                   </Pressable>
                 </View>
                 <Text style={styles.heroFootnote}>
-                  Laporan tersimpan di perangkat, belum dikirim ke petugas.
+                  Laporan aman di perangkat dan akan dikirim saat koneksi tersedia.
                 </Text>
               </View>
             )}
+            <View style={styles.statsRow}>
+              <View style={styles.statCard}>
+                <Text style={styles.statNumber}>{localReports.length}</Text>
+                <Text style={styles.statLabel}>Laporan saya</Text>
+              </View>
+              <View style={styles.statCard}>
+                <Text style={[styles.statNumber, styles.statNumberWarm]}>{highRiskCount}</Text>
+                <Text style={styles.statLabel}>Bahaya tinggi</Text>
+              </View>
+              <View style={styles.statCard}>
+                <Text style={styles.statNumber}>{pendingCount}</Text>
+                <Text style={styles.statLabel}>Menunggu kirim</Text>
+              </View>
+            </View>
             {error && (
               <Notice
                 error
@@ -220,7 +266,7 @@ export default function MapScreen() {
               variant="secondary"
             />
             {location.error && <Notice error>{location.error}</Notice>}
-            {!hydrated && !error && <Notice>Memuat laporan tersimpan…</Notice>}
+            {!hydrated && !error && <ScreenSkeleton rows={2} />}
             {activeMode === 'map' && (
               <>
                 <View style={styles.map}>
@@ -270,6 +316,78 @@ export default function MapScreen() {
 }
 const styles = StyleSheet.create({
   sections: { gap: 18 },
+  dashboardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    paddingTop: 4,
+  },
+  dashboardCopy: { flex: 1, gap: 4 },
+  greeting: {
+    color: colors.ink,
+    fontSize: 28,
+    lineHeight: 33,
+    fontWeight: '800',
+    letterSpacing: -0.7,
+  },
+  greetingCaption: { color: colors.muted, fontSize: 13, lineHeight: 19 },
+  profileBubble: {
+    width: 48,
+    height: 48,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.lime,
+    borderWidth: 3,
+    borderColor: '#FFFFFF',
+    shadowColor: colors.dark,
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 3,
+  },
+  profileBubbleText: { color: colors.dark, fontSize: 18, fontWeight: '900' },
+  connectionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 7,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
+  connectionDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#2FA66D',
+  },
+  connectionDotOffline: { backgroundColor: colors.amber },
+  connectionText: { color: colors.muted, fontSize: 11, fontWeight: '700' },
+  statsRow: { flexDirection: 'row', gap: 9 },
+  statCard: {
+    flex: 1,
+    minHeight: 78,
+    justifyContent: 'center',
+    paddingHorizontal: 13,
+    paddingVertical: 12,
+    borderRadius: 18,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
+  statNumber: {
+    color: colors.green,
+    fontSize: 24,
+    lineHeight: 28,
+    fontWeight: '900',
+    letterSpacing: -0.7,
+  },
+  statNumberWarm: { color: colors.amber },
+  statLabel: { color: colors.muted, fontSize: 10, lineHeight: 14, marginTop: 4 },
   brandMark: {
     width: 42,
     height: 42,

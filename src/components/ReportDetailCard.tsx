@@ -1,26 +1,68 @@
 import { router } from 'expo-router';
 import { Alert, Image, Share, StyleSheet, Text, View } from 'react-native';
+import { memo, useEffect, useState } from 'react';
 import { CATEGORY_STYLE, HAZARD_STYLE } from '@/constants/map';
 import { colors, ui } from '@/constants/theme';
 import { Button } from '@/components/Ui';
 import { formatDistance, haversineDistanceMeters } from '@/utils/distance';
 import { formatReportDate } from '@/utils/reports';
 import type { Coordinate, InfrastructureReport } from '@/types/report';
+import { supabase } from '@/services/supabase';
 
-export function ReportDetailCard({
+export const ReportDetailCard = memo(function ReportDetailCard({
   report,
   userCoordinate,
   compact = false,
   onOpenMap,
+  showActions = true,
 }: {
   report: InfrastructureReport;
   userCoordinate?: Coordinate | null;
   compact?: boolean;
   onOpenMap?: () => void;
+  showActions?: boolean;
 }) {
+  const [remotePhoto, setRemotePhoto] = useState<{
+    path: string;
+    url: string;
+  } | null>(null);
   const hazard = HAZARD_STYLE[report.hazard];
   const statuses = ['Baru', 'Dalam penanganan', 'Selesai'] as const;
   const statusIndex = Math.max(0, statuses.indexOf(report.status));
+  const syncLabel =
+    report.sync?.status === 'synced'
+      ? 'Tersinkron ke server'
+      : report.sync?.status === 'uploading'
+        ? 'Sedang dikirim…'
+        : report.sync?.status === 'failed'
+        ? report.sync.retryCount >= 5
+          ? 'Pengiriman gagal · batas percobaan tercapai'
+          : 'Pengiriman gagal · akan dicoba lagi'
+          : 'Menunggu koneksi untuk dikirim';
+  useEffect(() => {
+    let active = true;
+    const remotePath = report.sync?.remotePhotoPath;
+    if (report.photoUri || !remotePath || report.sync?.status !== 'synced') {
+      return () => {
+        active = false;
+      };
+    }
+    void supabase.storage
+      .from('report-photos')
+      .createSignedUrl(remotePath, 60 * 60)
+      .then(({ data }) => {
+        if (active && data?.signedUrl)
+          setRemotePhoto({ path: remotePath, url: data.signedUrl });
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [report.photoUri, report.sync?.remotePhotoPath, report.sync?.status]);
+  const remotePath = report.sync?.remotePhotoPath;
+  const photoSource =
+    report.photoUri ??
+    (remotePath && remotePhoto?.path === remotePath ? remotePhoto.url : null);
   const shareReport = async () => {
     const message = [
       `LaporKeun: ${report.title}`,
@@ -38,9 +80,9 @@ export function ReportDetailCard({
   };
   return (
     <View style={styles.card}>
-      {report.photoUri && !compact && (
+      {photoSource && !compact && (
         <Image
-          source={{ uri: report.photoUri }}
+          source={{ uri: photoSource }}
           accessibilityLabel={`Foto ${report.title}`}
           style={styles.photo}
         />
@@ -88,9 +130,14 @@ export function ReportDetailCard({
         <Text style={ui.hint}>
           {formatReportDate(report.reportedAt)}
           {report.source === 'warga'
-            ? ' · Tersimpan lokal · belum tersinkron'
+            ? ` · ${syncLabel}`
             : ' · Simulasi'}
         </Text>
+        {report.sync?.status === 'failed' && report.sync.lastError && (
+          <Text style={styles.syncError}>
+            Alasan pengiriman gagal: {report.sync.lastError}
+          </Text>
+        )}
         {!compact && (
           <>
             <Text style={ui.hint}>
@@ -120,7 +167,7 @@ export function ReportDetailCard({
                 ))}
               </View>
             </View>
-            {report.source === 'warga' && (
+            {report.source === 'warga' && showActions && (
               <View style={styles.actions}>
                 {onOpenMap && (
                   <View style={styles.actionItem}>
@@ -164,7 +211,7 @@ export function ReportDetailCard({
       </View>
     </View>
   );
-}
+});
 const styles = StyleSheet.create({
   card: {
     backgroundColor: '#FFFFFF',
@@ -208,6 +255,7 @@ const styles = StyleSheet.create({
     borderTopColor: colors.line,
   },
   metaText: { color: colors.green, fontSize: 12, fontWeight: '700' },
+  syncError: { color: colors.red, fontSize: 12, lineHeight: 18 },
   actions: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
   actionItem: { flex: 1, minWidth: 140 },
   timeline: {
